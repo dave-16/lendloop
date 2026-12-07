@@ -176,3 +176,142 @@ export const remove = mutation({
     return { success: true };
   },
 });
+
+
+// List tools for authenticated users
+export const listAll = query({
+  args: {
+    category: v.optional(v.string()),
+  },
+
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    if (
+      args.category !== undefined &&
+      !ALLOWED_CATEGORIES.includes(args.category)
+    ) {
+      throw new Error("Invalid tool category");
+    }
+
+    const tools = await ctx.db.query("tools").collect();
+
+    const filteredTools = args.category
+      ? tools.filter((tool) => tool.category === args.category)
+      : tools;
+
+    return await Promise.all(
+      filteredTools.map(async (tool) => {
+        const owner = await ctx.db.get(tool.ownerId);
+
+        return {
+          _id: tool._id,
+          name: tool.name,
+          category: tool.category,
+          condition: tool.condition,
+          description: tool.description,
+          isAvailable: tool.isAvailable,
+          isOwner: tool.ownerId === user._id,
+          trustedLender: owner?.trustedLender ?? false,
+        };
+      })
+    );
+  },
+});
+
+
+
+// Retrieve the authenticated user's own listings
+export const listMine = query({
+  args: {},
+
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+
+    const tools = await ctx.db
+      .query("tools")
+      .withIndex("by_owner", (q) =>
+        q.eq("ownerId", user._id)
+      )
+      .collect();
+
+    return tools.map((tool) => ({
+      _id: tool._id,
+      name: tool.name,
+      category: tool.category,
+      condition: tool.condition,
+      description: tool.description,
+      isAvailable: tool.isAvailable,
+      createdAt: tool._creationTime,
+    }));
+  },
+});
+
+
+
+// List tools for authenticated users
+export const listAll = query({
+  args: {
+    category: v.optional(v.string()),
+  },
+
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    if (
+      args.category !== undefined &&
+      !ALLOWED_CATEGORIES.includes(args.category)
+    ) {
+      throw new Error("Invalid tool category");
+    }
+
+    const tools = await ctx.db.query("tools").collect();
+
+    const filteredTools = args.category
+      ? tools.filter((tool) => tool.category === args.category)
+      : tools;
+
+    return await Promise.all(
+      filteredTools.map(async (tool) => {
+        const owner = await ctx.db.get(tool.ownerId);
+
+        return {
+          _id: tool._id,
+          name: tool.name,
+          category: tool.category,
+          condition: tool.condition,
+          description: tool.description,
+          isAvailable: tool.isAvailable,
+          isOwner: tool.ownerId === user._id,
+          trustedLender: owner?.trustedLender ?? false,
+        };
+      })
+    );
+  },
+});
+
+// Retrieve the authenticated user's own listings
+export const listMine = query({
+  args: {},
+
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+
+    const tools = await ctx.db
+      .query("tools")
+      .withIndex("by_owner", (q) =>
+        q.eq("ownerId", user._id)
+      )
+      .collect();
+
+    return tools.map((tool) => ({
+      _id: tool._id,
+      name: tool.name,
+      category: tool.category,
+      condition: tool.condition,
+      description: tool.description,
+      isAvailable: tool.isAvailable,
+      createdAt: tool._creationTime,
+    }));
+  },
+});
