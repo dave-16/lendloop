@@ -3,6 +3,7 @@
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import CreateToolForm from "./CreateToolForm";
+import MyListings from "./MyListings";
 
 export default function AuthenticatedDashboard() {
   const { isAuthenticated, isLoading } = useConvexAuth();
@@ -39,6 +40,8 @@ export default function AuthenticatedDashboard() {
       </p>
 
       <CreateToolForm />
+
+      <MyListings />
     </section>
   );
 }
