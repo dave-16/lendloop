@@ -4,7 +4,15 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
-type AdminTab = "overview" | "users" | "tools" | "loans";
+import AdminUsers from "./AdminUsers";
+import AdminTools from "./AdminTools";
+import AdminLoans from "./AdminLoans";
+
+type AdminTab =
+  | "overview"
+  | "users"
+  | "tools"
+  | "loans";
 
 const TABS: { id: AdminTab; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -216,21 +224,15 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === "users" && (
-        <p className="mt-6 text-gray-400">
-          User management is coming next.
-        </p>
+        <AdminUsers />
       )}
 
       {activeTab === "tools" && (
-        <p className="mt-6 text-gray-400">
-          Tool moderation is coming next.
-        </p>
+        <AdminTools />
       )}
 
       {activeTab === "loans" && (
-        <p className="mt-6 text-gray-400">
-          Platform loan management is coming next.
-        </p>
+        <AdminLoans />
       )}
     </section>
   );
