@@ -282,3 +282,59 @@ export const decline = mutation({
     };
   },
 });
+
+
+
+// Mark a borrowed tool as returned
+export const markReturned = mutation({
+  args: {
+    loanId: v.id("loans"),
+  },
+
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const loan = await ctx.db.get(args.loanId);
+
+    if (!loan || loan.ownerId !== user._id) {
+      throw new Error("Loan not found or access denied");
+    }
+
+    // Make repeated return requests safe
+    if (loan.status === "returned") {
+      return {
+        success: true,
+        loanId: loan._id,
+        status: "returned",
+      };
+    }
+
+    // Only approved loans can be returned
+    if (loan.status !== "approved") {
+      throw new Error(
+        "Only approved loans can be marked as returned"
+      );
+    }
+
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
+
+    // Prevent marking future reservations as returned
+    if (today < loan.startDate) {
+      throw new Error(
+        "Cannot return a tool before the loan start date"
+      );
+    }
+
+    await ctx.db.patch(loan._id, {
+      status: "returned",
+    });
+
+    return {
+      success: true,
+      loanId: loan._id,
+      status: "returned",
+    };
+  },
+});
