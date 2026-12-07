@@ -149,6 +149,11 @@ export const listTools = query({
           condition: tool.condition,
           description: tool.description,
           isAvailable: tool.isAvailable,
+
+          // Archive metadata
+          isArchived: tool.isArchived ?? false,
+          archivedAt: tool.archivedAt,
+
           ownerName: owner?.name ?? "Unknown owner",
           trustedLender: owner?.trustedLender ?? false,
           createdAt: tool._creationTime,
@@ -157,7 +162,6 @@ export const listTools = query({
     );
   },
 });
-
 // ==================================================
 // 5. Retrieve all platform loans
 // ==================================================
