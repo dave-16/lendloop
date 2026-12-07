@@ -19,7 +19,10 @@ const ALLOWED_CONDITIONS = [
   "Fair",
 ];
 
+// ==================================================
 // Shared input validation
+// ==================================================
+
 function validateToolInput(args: {
   name: string;
   category: string;
@@ -72,11 +75,13 @@ export const listPublic = query({
       )
       .collect();
 
-    return tools.map((tool) => ({
-      _id: tool._id,
-      name: tool.name,
-      category: tool.category,
-    }));
+    return tools
+      .filter((tool) => !tool.isArchived)
+      .map((tool) => ({
+        _id: tool._id,
+        name: tool.name,
+        category: tool.category,
+      }));
   },
 });
 
@@ -101,6 +106,7 @@ export const create = mutation({
       ownerId: user._id,
       ...validated,
       isAvailable: true,
+      isArchived: false,
     });
   },
 });
@@ -124,7 +130,15 @@ export const update = mutation({
     const tool = await ctx.db.get(args.toolId);
 
     if (!tool || tool.ownerId !== user._id) {
-      throw new Error("Tool not found or access denied");
+      throw new Error(
+        "Tool not found or access denied"
+      );
+    }
+
+    if (tool.isArchived) {
+      throw new Error(
+        "Archived listings cannot be edited"
+      );
     }
 
     const validated = validateToolInput(args);
@@ -136,7 +150,7 @@ export const update = mutation({
 });
 
 // ==================================================
-// 4. Delete a tool listing
+// 4. Archive a tool listing
 // ==================================================
 
 export const remove = mutation({
@@ -151,27 +165,50 @@ export const remove = mutation({
 
     if (
       !tool ||
-      (tool.ownerId !== user._id && user.role !== "admin")
+      (tool.ownerId !== user._id &&
+        user.role !== "admin")
     ) {
-      throw new Error("Tool not found or access denied");
-    }
-
-    const existingLoan = await ctx.db
-      .query("loans")
-      .withIndex("by_tool", (q) =>
-        q.eq("toolId", args.toolId)
-      )
-      .first();
-
-    if (existingLoan) {
       throw new Error(
-        "Cannot delete a tool with loan history"
+        "Tool not found or access denied"
       );
     }
 
-    await ctx.db.delete(args.toolId);
+    // Idempotent archive operation
+    if (tool.isArchived) {
+      return {
+        success: true,
+        archived: true,
+      };
+    }
 
-    return { success: true };
+    await ctx.db.patch(tool._id, {
+      isArchived: true,
+      isAvailable: false,
+      archivedAt: Date.now(),
+      archivedBy: user._id,
+    });
+
+    // Decline pending requests for archived tools.
+    // Preserve approved and completed loans.
+    const loans = await ctx.db
+      .query("loans")
+      .withIndex("by_tool", (q) =>
+        q.eq("toolId", tool._id)
+      )
+      .collect();
+
+    for (const loan of loans) {
+      if (loan.status === "pending") {
+        await ctx.db.patch(loan._id, {
+          status: "declined",
+        });
+      }
+    }
+
+    return {
+      success: true,
+      archived: true,
+    };
   },
 });
 
@@ -198,11 +235,17 @@ export const listAll = query({
       .query("tools")
       .collect();
 
-    const filteredTools = args.category
-      ? tools.filter(
-          (tool) => tool.category === args.category
-        )
-      : tools;
+    const filteredTools = tools.filter((tool) => {
+      if (tool.isArchived) {
+        return false;
+      }
+
+      if (args.category) {
+        return tool.category === args.category;
+      }
+
+      return true;
+    });
 
     return await Promise.all(
       filteredTools.map(async (tool) => {
@@ -216,7 +259,8 @@ export const listAll = query({
           description: tool.description,
           isAvailable: tool.isAvailable,
           isOwner: tool.ownerId === user._id,
-          trustedLender: owner?.trustedLender ?? false,
+          trustedLender:
+            owner?.trustedLender ?? false,
         };
       })
     );
@@ -240,14 +284,16 @@ export const listMine = query({
       )
       .collect();
 
-    return tools.map((tool) => ({
-      _id: tool._id,
-      name: tool.name,
-      category: tool.category,
-      condition: tool.condition,
-      description: tool.description,
-      isAvailable: tool.isAvailable,
-      createdAt: tool._creationTime,
-    }));
+    return tools
+      .filter((tool) => !tool.isArchived)
+      .map((tool) => ({
+        _id: tool._id,
+        name: tool.name,
+        category: tool.category,
+        condition: tool.condition,
+        description: tool.description,
+        isAvailable: tool.isAvailable,
+        createdAt: tool._creationTime,
+      }));
   },
 });
