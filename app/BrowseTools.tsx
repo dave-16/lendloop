@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import BorrowToolForm from "./BorrowToolForm";
 
 const CATEGORIES = [
   "All Categories",
@@ -20,6 +22,9 @@ export default function BrowseTools() {
   const [category, setCategory] = useState("All Categories");
   const [search, setSearch] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
+
+  const [borrowingId, setBorrowingId] =
+    useState<Id<"tools"> | null>(null);
 
   const tools = useQuery(
     api.tools.listAll,
@@ -167,17 +172,33 @@ export default function BrowseTools() {
                     {tool.description}
                   </p>
 
+                  {/* Borrowing controls */}
                   <div className="mt-4 border-t border-gray-800 pt-4">
                     {tool.isOwner ? (
                       <p className="text-sm text-gray-400">
                         Your listing
                       </p>
-                    ) : (
-                      <p className="text-sm text-gray-400">
-                        {tool.isAvailable
-                          ? "Available to borrow"
-                          : "Currently unavailable"}
+                    ) : !tool.isAvailable ? (
+                      <p className="text-sm text-orange-400">
+                        Currently unavailable
                       </p>
+                    ) : borrowingId === tool._id ? (
+                      <BorrowToolForm
+                        key={tool._id}
+                        toolId={tool._id}
+                        toolName={tool.name}
+                        onClose={() => setBorrowingId(null)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBorrowingId(tool._id)
+                        }
+                        className="w-full rounded-lg bg-white px-4 py-2 text-sm font-medium text-black hover:bg-gray-200"
+                      >
+                        Request to borrow
+                      </button>
                     )}
                   </div>
                 </article>
