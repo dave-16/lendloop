@@ -1,26 +1,59 @@
 "use client";
 
 import { useState } from "react";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
-import CreateToolForm from "./CreateToolForm";
-import MyListings from "./MyListings";
 import BrowseTools from "./BrowseTools";
+import MyListings from "./MyListings";
+import CreateToolForm from "./CreateToolForm";
+import MyRequests from "./MyRequests";
+import IncomingRequests from "./IncomingRequests";
+import AdminDashboard from "./AdminDashboard";
 
-type DashboardTab = "browse" | "listings" | "create";
+type DashboardTab =
+  | "browse"
+  | "listings"
+  | "create"
+  | "requests"
+  | "incoming"
+  | "admin";
 
 const TABS: {
   id: DashboardTab;
   label: string;
+  adminOnly?: boolean;
 }[] = [
-  { id: "browse", label: "Browse Tools" },
-  { id: "listings", label: "My Listings" },
-  { id: "create", label: "List a Tool" },
+  {
+    id: "browse",
+    label: "Browse Tools",
+  },
+  {
+    id: "listings",
+    label: "My Listings",
+  },
+  {
+    id: "create",
+    label: "List a Tool",
+  },
+  {
+    id: "requests",
+    label: "My Requests",
+  },
+  {
+    id: "incoming",
+    label: "Incoming Requests",
+  },
+  {
+    id: "admin",
+    label: "Admin Panel",
+    adminOnly: true,
+  },
 ];
 
 export default function AuthenticatedDashboard() {
-  const { isAuthenticated, isLoading } = useConvexAuth();
+  const { isLoading, isAuthenticated } =
+    useConvexAuth();
 
   const [activeTab, setActiveTab] =
     useState<DashboardTab>("browse");
@@ -30,87 +63,148 @@ export default function AuthenticatedDashboard() {
     isAuthenticated ? {} : "skip"
   );
 
+  const incomingRequests = useQuery(
+    api.loans.listIncomingRequests,
+    isAuthenticated && user ? {} : "skip"
+  );
+
   if (isLoading) {
     return (
-      <p className="mt-4 text-gray-400">
-        Checking authentication...
+      <p className="mt-8 text-gray-400">
+        Connecting to LendLoop...
       </p>
     );
   }
 
   if (!isAuthenticated) {
-    return null;
+    return (
+      <p className="mt-8 text-gray-400">
+        Please sign in to continue.
+      </p>
+    );
   }
 
   if (user === undefined) {
     return (
-      <p className="mt-4 text-gray-400">
-        Loading your account...
+      <p className="mt-8 text-gray-400">
+        Loading your profile...
       </p>
     );
   }
 
   if (user === null) {
     return (
-      <p className="mt-4 text-gray-400">
-        Initializing your account...
+      <p className="mt-8 text-gray-400">
+        Setting up your LendLoop account...
       </p>
     );
   }
 
-  return (
-    <section className="mx-auto mt-8 max-w-7xl">
+  const isAdmin = user.role === "admin";
 
-      {/* Dashboard header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+  const pendingCount =
+    incomingRequests?.filter(
+      (request) => request.status === "pending"
+    ).length ?? 0;
+
+  const visibleTabs = TABS.filter(
+    (tab) => !tab.adminOnly || isAdmin
+  );
+
+  // Prevent an administrator-only tab from remaining
+  // active if administrator permissions are revoked.
+  const currentTab =
+    activeTab === "admin" && !isAdmin
+      ? "browse"
+      : activeTab;
+
+  return (
+    <div className="mt-8">
+      {/* Welcome section */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold">
             Welcome, {user.name}
           </h2>
 
-          <p className="mt-1 text-sm text-gray-400">
-            Discover, lend and borrow tools in your neighborhood.
+          <p className="mt-2 text-sm text-gray-400">
+            Borrow, lend and share tools with your
+            community.
           </p>
         </div>
 
-        {user.trustedLender && (
-          <span className="rounded-full bg-blue-500/10 px-3 py-1 text-sm text-blue-400">
-            Trusted Lender
-          </span>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {user.trustedLender && (
+            <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400">
+              Trusted Lender
+            </span>
+          )}
+
+          {isAdmin && (
+            <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-xs font-medium text-purple-400">
+              Administrator
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Dashboard navigation */}
       <nav
         aria-label="Dashboard navigation"
-        className="mt-8 flex flex-wrap gap-2 border-b border-gray-700 pb-3"
+        className="flex flex-wrap gap-2 border-b border-gray-700 pb-4"
       >
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
-            aria-pressed={activeTab === tab.id}
+            aria-pressed={currentTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === tab.id
+            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              currentTab === tab.id
                 ? "bg-white text-black"
-                : "text-gray-400 hover:bg-gray-500/10"
+                : tab.id === "admin"
+                  ? "border border-purple-500/30 text-purple-400 hover:bg-purple-500/10"
+                  : "text-gray-400 hover:bg-gray-500/10"
             }`}
           >
             {tab.label}
+
+            {tab.id === "incoming" &&
+              pendingCount > 0 && (
+                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">
+                  {pendingCount}
+                </span>
+              )}
           </button>
         ))}
       </nav>
 
-      {/* Active dashboard view */}
-      <div className="min-h-64">
-        {activeTab === "browse" && <BrowseTools />}
+      {/* Dashboard content */}
+      <main className="mt-6">
+        {currentTab === "browse" && (
+          <BrowseTools />
+        )}
 
-        {activeTab === "listings" && <MyListings />}
+        {currentTab === "listings" && (
+          <MyListings />
+        )}
 
-        {activeTab === "create" && <CreateToolForm />}
-      </div>
+        {currentTab === "create" && (
+          <CreateToolForm />
+        )}
 
-    </section>
+        {currentTab === "requests" && (
+          <MyRequests />
+        )}
+
+        {currentTab === "incoming" && (
+          <IncomingRequests />
+        )}
+
+        {currentTab === "admin" && isAdmin && (
+          <AdminDashboard />
+        )}
+      </main>
+    </div>
   );
 }
