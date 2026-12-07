@@ -1,0 +1,167 @@
+import { mutation } from "./_generated/server";
+import { v } from "convex/values";
+import { requireUser } from "./auth";
+
+// Validate a calendar date in YYYY-MM-DD format
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+}
+
+// Validate the requested borrowing period
+function validateDateRange(
+  startDate: string,
+  endDate: string
+) {
+  if (
+    !isValidDate(startDate) ||
+    !isValidDate(endDate)
+  ) {
+    throw new Error("Invalid date format");
+  }
+
+  const today = new Date()
+    .toISOString()
+    .slice(0, 10);
+
+  if (startDate < today) {
+    throw new Error(
+      "Borrowing cannot start in the past"
+    );
+  }
+
+  if (endDate < startDate) {
+    throw new Error(
+      "End date cannot be before the start date"
+    );
+  }
+
+  const start = new Date(startDate).getTime();
+  const end = new Date(endDate).getTime();
+
+  const duration =
+    (end - start) / (1000 * 60 * 60 * 24) + 1;
+
+  if (duration > 30) {
+    throw new Error(
+      "Borrowing period cannot exceed 30 days"
+    );
+  }
+}
+
+// Check whether two date ranges overlap
+function datesOverlap(
+  firstStart: string,
+  firstEnd: string,
+  secondStart: string,
+  secondEnd: string
+): boolean {
+  return (
+    firstStart <= secondEnd &&
+    secondStart <= firstEnd
+  );
+}
+
+// Create a borrowing request
+export const request = mutation({
+  args: {
+    toolId: v.id("tools"),
+    startDate: v.string(),
+    endDate: v.string(),
+  },
+
+  handler: async (ctx, args) => {
+    const borrower = await requireUser(ctx);
+
+    const tool = await ctx.db.get(args.toolId);
+
+    if (!tool) {
+      throw new Error("Tool not found");
+    }
+
+    // Prevent users from borrowing their own tools
+    if (tool.ownerId === borrower._id) {
+      throw new Error(
+        "You cannot borrow your own tool"
+      );
+    }
+
+    if (!tool.isAvailable) {
+      throw new Error(
+        "This tool is currently unavailable"
+      );
+    }
+
+    validateDateRange(
+      args.startDate,
+      args.endDate
+    );
+
+    // Retrieve existing requests for this tool
+    const existingLoans = await ctx.db
+      .query("loans")
+      .withIndex("by_tool", (q) =>
+        q.eq("toolId", args.toolId)
+      )
+      .collect();
+
+    // Prevent overlapping approved reservations
+    const conflictingLoan = existingLoans.find(
+      (loan) =>
+        loan.status === "approved" &&
+        datesOverlap(
+          args.startDate,
+          args.endDate,
+          loan.startDate,
+          loan.endDate
+        )
+    );
+
+    if (conflictingLoan) {
+      throw new Error(
+        "This tool is already reserved for the selected dates"
+      );
+    }
+
+    // Prevent duplicate or overlapping requests
+    // from the same borrower
+    const duplicateRequest = existingLoans.find(
+      (loan) =>
+        loan.borrowerId === borrower._id &&
+        (
+          loan.status === "pending" ||
+          loan.status === "approved"
+        ) &&
+        datesOverlap(
+          args.startDate,
+          args.endDate,
+          loan.startDate,
+          loan.endDate
+        )
+    );
+
+    if (duplicateRequest) {
+      throw new Error(
+        "You already have a request for this tool during the selected dates"
+      );
+    }
+
+    // Create the request with server-controlled ownership
+    return await ctx.db.insert("loans", {
+      toolId: tool._id,
+      ownerId: tool.ownerId,
+      borrowerId: borrower._id,
+      startDate: args.startDate,
+      endDate: args.endDate,
+      status: "pending",
+    });
+  },
+});
