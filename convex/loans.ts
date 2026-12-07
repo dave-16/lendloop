@@ -1,10 +1,15 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireUser } from "./auth";
+import type { Doc } from "./_generated/dataModel";
 
 // ==================================================
-// Date validation helpers
+// Date and reservation validation
 // ==================================================
+
+function getToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -30,11 +35,7 @@ function validateDateRange(
     throw new Error("Invalid date format");
   }
 
-  const today = new Date()
-    .toISOString()
-    .slice(0, 10);
-
-  if (startDate < today) {
+  if (startDate < getToday()) {
     throw new Error(
       "Borrowing cannot start in the past"
     );
@@ -46,11 +47,11 @@ function validateDateRange(
     );
   }
 
-  const start = new Date(startDate).getTime();
-  const end = new Date(endDate).getTime();
-
   const duration =
-    (end - start) / 86400000 + 1;
+    (new Date(endDate).getTime() -
+      new Date(startDate).getTime()) /
+      86400000 +
+    1;
 
   if (duration > 30) {
     throw new Error(
@@ -69,6 +70,58 @@ function datesOverlap(
     firstStart <= secondEnd &&
     secondStart <= firstEnd
   );
+}
+
+function isOverdue(loan: Doc<"loans">): boolean {
+  return (
+    loan.status === "approved" &&
+    loan.endDate < getToday()
+  );
+}
+
+function validateToolAvailability(tool: Doc<"tools">) {
+  if (tool.isArchived) {
+    throw new Error(
+      "This tool listing has been archived"
+    );
+  }
+
+  if (!tool.isAvailable) {
+    throw new Error(
+      "This tool is currently unavailable"
+    );
+  }
+}
+
+function validateReservation(
+  loans: Doc<"loans">[],
+  startDate: string,
+  endDate: string
+) {
+  // An overdue tool must be returned before
+  // accepting new reservations.
+  if (loans.some(isOverdue)) {
+    throw new Error(
+      "This tool has an overdue loan and must be returned first"
+    );
+  }
+
+  const hasConflict = loans.some(
+    (loan) =>
+      loan.status === "approved" &&
+      datesOverlap(
+        startDate,
+        endDate,
+        loan.startDate,
+        loan.endDate
+      )
+  );
+
+  if (hasConflict) {
+    throw new Error(
+      "This tool is already reserved for the selected dates"
+    );
+  }
 }
 
 // ==================================================
@@ -97,11 +150,7 @@ export const request = mutation({
       );
     }
 
-    if (!tool.isAvailable) {
-      throw new Error(
-        "This tool is currently unavailable"
-      );
-    }
+    validateToolAvailability(tool);
 
     validateDateRange(
       args.startDate,
@@ -115,24 +164,13 @@ export const request = mutation({
       )
       .collect();
 
-    const conflictingLoan = existingLoans.find(
-      (loan) =>
-        loan.status === "approved" &&
-        datesOverlap(
-          args.startDate,
-          args.endDate,
-          loan.startDate,
-          loan.endDate
-        )
+    validateReservation(
+      existingLoans,
+      args.startDate,
+      args.endDate
     );
 
-    if (conflictingLoan) {
-      throw new Error(
-        "This tool is already reserved for the selected dates"
-      );
-    }
-
-    const duplicateRequest = existingLoans.find(
+    const duplicateRequest = existingLoans.some(
       (loan) =>
         loan.borrowerId === borrower._id &&
         (
@@ -198,9 +236,7 @@ export const approve = mutation({
       );
     }
 
-    if (!tool.isAvailable) {
-      throw new Error("This tool is unavailable");
-    }
+    validateToolAvailability(tool);
 
     validateDateRange(
       loan.startDate,
@@ -214,23 +250,13 @@ export const approve = mutation({
       )
       .collect();
 
-    const conflictingLoan = existingLoans.find(
-      (existing) =>
-        existing._id !== loan._id &&
-        existing.status === "approved" &&
-        datesOverlap(
-          loan.startDate,
-          loan.endDate,
-          existing.startDate,
-          existing.endDate
-        )
+    validateReservation(
+      existingLoans.filter(
+        (existing) => existing._id !== loan._id
+      ),
+      loan.startDate,
+      loan.endDate
     );
-
-    if (conflictingLoan) {
-      throw new Error(
-        "Cannot approve: this tool is already reserved for overlapping dates"
-      );
-    }
 
     await ctx.db.patch(loan._id, {
       status: "approved",
@@ -302,7 +328,6 @@ export const markReturned = mutation({
       );
     }
 
-    // Idempotent return operation
     if (loan.status === "returned") {
       return {
         success: true,
@@ -317,11 +342,7 @@ export const markReturned = mutation({
       );
     }
 
-    const today = new Date()
-      .toISOString()
-      .slice(0, 10);
-
-    if (today < loan.startDate) {
+    if (getToday() < loan.startDate) {
       throw new Error(
         "Cannot return a tool before the loan start date"
       );
@@ -374,6 +395,7 @@ export const listMyRequests = query({
           status: loan.status,
           createdAt: loan._creationTime,
           lastReminderAt: loan.lastReminderAt,
+          isArchived: tool?.isArchived ?? false,
         };
       })
     );
@@ -401,7 +423,6 @@ export const listIncomingRequests = query({
     return await Promise.all(
       loans.map(async (loan) => {
         const tool = await ctx.db.get(loan.toolId);
-
         const borrower = await ctx.db.get(
           loan.borrowerId
         );
@@ -418,6 +439,7 @@ export const listIncomingRequests = query({
           status: loan.status,
           createdAt: loan._creationTime,
           lastReminderAt: loan.lastReminderAt,
+          isArchived: tool?.isArchived ?? false,
         };
       })
     );
