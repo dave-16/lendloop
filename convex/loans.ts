@@ -1,8 +1,11 @@
-import { mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireUser } from "./auth";
 
-// Validate a calendar date in YYYY-MM-DD format
+// ==================================================
+// Date validation helpers
+// ==================================================
+
 function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -16,7 +19,6 @@ function isValidDate(value: string): boolean {
   );
 }
 
-// Validate the requested borrowing period
 function validateDateRange(
   startDate: string,
   endDate: string
@@ -48,7 +50,7 @@ function validateDateRange(
   const end = new Date(endDate).getTime();
 
   const duration =
-    (end - start) / (1000 * 60 * 60 * 24) + 1;
+    (end - start) / 86400000 + 1;
 
   if (duration > 30) {
     throw new Error(
@@ -57,7 +59,6 @@ function validateDateRange(
   }
 }
 
-// Check whether two date ranges overlap
 function datesOverlap(
   firstStart: string,
   firstEnd: string,
@@ -70,7 +71,10 @@ function datesOverlap(
   );
 }
 
-// Create a borrowing request
+// ==================================================
+// 1. Create a borrowing request
+// ==================================================
+
 export const request = mutation({
   args: {
     toolId: v.id("tools"),
@@ -87,7 +91,6 @@ export const request = mutation({
       throw new Error("Tool not found");
     }
 
-    // Prevent users from borrowing their own tools
     if (tool.ownerId === borrower._id) {
       throw new Error(
         "You cannot borrow your own tool"
@@ -105,7 +108,6 @@ export const request = mutation({
       args.endDate
     );
 
-    // Retrieve existing requests for this tool
     const existingLoans = await ctx.db
       .query("loans")
       .withIndex("by_tool", (q) =>
@@ -113,7 +115,6 @@ export const request = mutation({
       )
       .collect();
 
-    // Prevent overlapping approved reservations
     const conflictingLoan = existingLoans.find(
       (loan) =>
         loan.status === "approved" &&
@@ -131,8 +132,6 @@ export const request = mutation({
       );
     }
 
-    // Prevent duplicate or overlapping requests
-    // from the same borrower
     const duplicateRequest = existingLoans.find(
       (loan) =>
         loan.borrowerId === borrower._id &&
@@ -154,7 +153,6 @@ export const request = mutation({
       );
     }
 
-    // Create the request with server-controlled ownership
     return await ctx.db.insert("loans", {
       toolId: tool._id,
       ownerId: tool.ownerId,
@@ -164,14 +162,12 @@ export const request = mutation({
       status: "pending",
     });
   },
-
-
 });
 
+// ==================================================
+// 2. Approve a borrowing request
+// ==================================================
 
-
-
-// Approve a borrowing request
 export const approve = mutation({
   args: {
     loanId: v.id("loans"),
@@ -183,10 +179,11 @@ export const approve = mutation({
     const loan = await ctx.db.get(args.loanId);
 
     if (!loan || loan.ownerId !== user._id) {
-      throw new Error("Loan not found or access denied");
+      throw new Error(
+        "Loan not found or access denied"
+      );
     }
 
-    // Only pending requests can be approved
     if (loan.status !== "pending") {
       throw new Error(
         "Only pending requests can be approved"
@@ -196,20 +193,20 @@ export const approve = mutation({
     const tool = await ctx.db.get(loan.toolId);
 
     if (!tool || tool.ownerId !== user._id) {
-      throw new Error("Tool not found or access denied");
+      throw new Error(
+        "Tool not found or access denied"
+      );
     }
 
     if (!tool.isAvailable) {
       throw new Error("This tool is unavailable");
     }
 
-    // Revalidate dates before approval
     validateDateRange(
       loan.startDate,
       loan.endDate
     );
 
-    // Check for competing approved reservations
     const existingLoans = await ctx.db
       .query("loans")
       .withIndex("by_tool", (q) =>
@@ -247,9 +244,10 @@ export const approve = mutation({
   },
 });
 
+// ==================================================
+// 3. Decline a borrowing request
+// ==================================================
 
-
-// Decline a borrowing request
 export const decline = mutation({
   args: {
     loanId: v.id("loans"),
@@ -261,10 +259,11 @@ export const decline = mutation({
     const loan = await ctx.db.get(args.loanId);
 
     if (!loan || loan.ownerId !== user._id) {
-      throw new Error("Loan not found or access denied");
+      throw new Error(
+        "Loan not found or access denied"
+      );
     }
 
-    // Only pending requests can be declined
     if (loan.status !== "pending") {
       throw new Error(
         "Only pending requests can be declined"
@@ -283,9 +282,10 @@ export const decline = mutation({
   },
 });
 
+// ==================================================
+// 4. Mark a borrowed tool as returned
+// ==================================================
 
-
-// Mark a borrowed tool as returned
 export const markReturned = mutation({
   args: {
     loanId: v.id("loans"),
@@ -297,10 +297,12 @@ export const markReturned = mutation({
     const loan = await ctx.db.get(args.loanId);
 
     if (!loan || loan.ownerId !== user._id) {
-      throw new Error("Loan not found or access denied");
+      throw new Error(
+        "Loan not found or access denied"
+      );
     }
 
-    // Make repeated return requests safe
+    // Idempotent return operation
     if (loan.status === "returned") {
       return {
         success: true,
@@ -309,7 +311,6 @@ export const markReturned = mutation({
       };
     }
 
-    // Only approved loans can be returned
     if (loan.status !== "approved") {
       throw new Error(
         "Only approved loans can be marked as returned"
@@ -320,7 +321,6 @@ export const markReturned = mutation({
       .toISOString()
       .slice(0, 10);
 
-    // Prevent marking future reservations as returned
     if (today < loan.startDate) {
       throw new Error(
         "Cannot return a tool before the loan start date"
@@ -339,58 +339,87 @@ export const markReturned = mutation({
   },
 });
 
+// ==================================================
+// 5. Retrieve my borrowing requests
+// ==================================================
 
+export const listMyRequests = query({
+  args: {},
 
-// Mark a borrowed tool as returned
-export const markReturned = mutation({
-  args: {
-    loanId: v.id("loans"),
-  },
-
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
     const user = await requireUser(ctx);
 
-    const loan = await ctx.db.get(args.loanId);
+    const loans = await ctx.db
+      .query("loans")
+      .withIndex("by_borrower", (q) =>
+        q.eq("borrowerId", user._id)
+      )
+      .order("desc")
+      .collect();
 
-    if (!loan || loan.ownerId !== user._id) {
-      throw new Error("Loan not found or access denied");
-    }
+    return await Promise.all(
+      loans.map(async (loan) => {
+        const tool = await ctx.db.get(loan.toolId);
+        const owner = await ctx.db.get(loan.ownerId);
 
-    // Make repeated return requests safe
-    if (loan.status === "returned") {
-      return {
-        success: true,
-        loanId: loan._id,
-        status: "returned",
-      };
-    }
+        return {
+          _id: loan._id,
+          toolId: loan.toolId,
+          toolName: tool?.name ?? "Removed tool",
+          category: tool?.category ?? "Unknown",
+          lenderName: owner?.name ?? "Unknown lender",
+          trustedLender: owner?.trustedLender ?? false,
+          startDate: loan.startDate,
+          endDate: loan.endDate,
+          status: loan.status,
+          createdAt: loan._creationTime,
+          lastReminderAt: loan.lastReminderAt,
+        };
+      })
+    );
+  },
+});
 
-    // Only approved loans can be returned
-    if (loan.status !== "approved") {
-      throw new Error(
-        "Only approved loans can be marked as returned"
-      );
-    }
+// ==================================================
+// 6. Retrieve incoming borrowing requests
+// ==================================================
 
-    const today = new Date()
-      .toISOString()
-      .slice(0, 10);
+export const listIncomingRequests = query({
+  args: {},
 
-    // Prevent marking future reservations as returned
-    if (today < loan.startDate) {
-      throw new Error(
-        "Cannot return a tool before the loan start date"
-      );
-    }
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
 
-    await ctx.db.patch(loan._id, {
-      status: "returned",
-    });
+    const loans = await ctx.db
+      .query("loans")
+      .withIndex("by_owner", (q) =>
+        q.eq("ownerId", user._id)
+      )
+      .order("desc")
+      .collect();
 
-    return {
-      success: true,
-      loanId: loan._id,
-      status: "returned",
-    };
+    return await Promise.all(
+      loans.map(async (loan) => {
+        const tool = await ctx.db.get(loan.toolId);
+
+        const borrower = await ctx.db.get(
+          loan.borrowerId
+        );
+
+        return {
+          _id: loan._id,
+          toolId: loan.toolId,
+          toolName: tool?.name ?? "Removed tool",
+          category: tool?.category ?? "Unknown",
+          borrowerName:
+            borrower?.name ?? "Unknown borrower",
+          startDate: loan.startDate,
+          endDate: loan.endDate,
+          status: loan.status,
+          createdAt: loan._creationTime,
+          lastReminderAt: loan.lastReminderAt,
+        };
+      })
+    );
   },
 });
