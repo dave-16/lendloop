@@ -164,4 +164,121 @@ export const request = mutation({
       status: "pending",
     });
   },
+
+
+});
+
+
+
+
+// Approve a borrowing request
+export const approve = mutation({
+  args: {
+    loanId: v.id("loans"),
+  },
+
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const loan = await ctx.db.get(args.loanId);
+
+    if (!loan || loan.ownerId !== user._id) {
+      throw new Error("Loan not found or access denied");
+    }
+
+    // Only pending requests can be approved
+    if (loan.status !== "pending") {
+      throw new Error(
+        "Only pending requests can be approved"
+      );
+    }
+
+    const tool = await ctx.db.get(loan.toolId);
+
+    if (!tool || tool.ownerId !== user._id) {
+      throw new Error("Tool not found or access denied");
+    }
+
+    if (!tool.isAvailable) {
+      throw new Error("This tool is unavailable");
+    }
+
+    // Revalidate dates before approval
+    validateDateRange(
+      loan.startDate,
+      loan.endDate
+    );
+
+    // Check for competing approved reservations
+    const existingLoans = await ctx.db
+      .query("loans")
+      .withIndex("by_tool", (q) =>
+        q.eq("toolId", loan.toolId)
+      )
+      .collect();
+
+    const conflictingLoan = existingLoans.find(
+      (existing) =>
+        existing._id !== loan._id &&
+        existing.status === "approved" &&
+        datesOverlap(
+          loan.startDate,
+          loan.endDate,
+          existing.startDate,
+          existing.endDate
+        )
+    );
+
+    if (conflictingLoan) {
+      throw new Error(
+        "Cannot approve: this tool is already reserved for overlapping dates"
+      );
+    }
+
+    await ctx.db.patch(loan._id, {
+      status: "approved",
+    });
+
+    return {
+      success: true,
+      loanId: loan._id,
+      status: "approved",
+    };
+  },
+});
+
+
+
+// Decline a borrowing request
+export const decline = mutation({
+  args: {
+    loanId: v.id("loans"),
+  },
+
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const loan = await ctx.db.get(args.loanId);
+
+    if (!loan || loan.ownerId !== user._id) {
+      throw new Error("Loan not found or access denied");
+    }
+
+    // Only pending requests can be declined
+    if (loan.status !== "pending") {
+      throw new Error(
+        "Only pending requests can be declined"
+      );
+    }
+
+    await ctx.db.patch(loan._id, {
+      status: "declined",
+    });
+
+    return {
+      success: true,
+      loanId: loan._id,
+      status: "declined",
+    };
+  },
 });
