@@ -1,5 +1,6 @@
 import { SignInButton, Show, UserButton } from "@clerk/nextjs";
 import { Suspense } from "react";
+import PublicToolList from "./PublicToolList";
 
 export default function Home() {
   return (
@@ -9,7 +10,7 @@ export default function Home() {
       <Suspense>
         <Show when="signed-out">
           <SignInButton>
-            <button className="mt-4 rounded bg-black px-4 py-2 text-white">
+            <button className="mt-4 rounded bg-white px-4 py-2 text-black">
               Sign in to lend or borrow
             </button>
           </SignInButton>
@@ -18,6 +19,8 @@ export default function Home() {
           <UserButton />
         </Show>
       </Suspense>
+      <h2 className="mt-8 text-xl font-semibold">Available tools</h2>
+      <PublicToolList />
     </main>
   );
 }
