@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-
+import useUtcDate from "./hooks/useUtcDate";
 type LoanStatus =
   | "pending"
   | "approved"
@@ -43,7 +43,7 @@ export default function MyRequests() {
   const [statusFilter, setStatusFilter] =
     useState<StatusFilter>("all");
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = useUtcDate();
 
   if (loans === undefined) {
     return (

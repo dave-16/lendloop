@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-
+import useUtcDate from "./hooks/useUtcDate";
 type LoanStatus =
   | "pending"
   | "approved"
@@ -54,7 +54,7 @@ export default function IncomingRequests() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = useUtcDate();
 
   async function handleAction(
     loanId: Id<"loans">,
