@@ -1,6 +1,8 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireUser } from "./auth";
+import { enqueueLoanEvent } from "./automation";
+
 import type { Doc } from "./_generated/dataModel";
 
 // ==================================================
@@ -72,14 +74,18 @@ function datesOverlap(
   );
 }
 
-function isOverdue(loan: Doc<"loans">): boolean {
+function isOverdue(
+  loan: Doc<"loans">
+): boolean {
   return (
     loan.status === "approved" &&
     loan.endDate < getToday()
   );
 }
 
-function validateToolAvailability(tool: Doc<"tools">) {
+function validateToolAvailability(
+  tool: Doc<"tools">
+) {
   if (tool.isArchived) {
     throw new Error(
       "This tool listing has been archived"
@@ -98,8 +104,6 @@ function validateReservation(
   startDate: string,
   endDate: string
 ) {
-  // An overdue tool must be returned before
-  // accepting new reservations.
   if (loans.some(isOverdue)) {
     throw new Error(
       "This tool has an overdue loan and must be returned first"
@@ -191,7 +195,7 @@ export const request = mutation({
       );
     }
 
-    return await ctx.db.insert("loans", {
+    const loanId = await ctx.db.insert("loans", {
       toolId: tool._id,
       ownerId: tool.ownerId,
       borrowerId: borrower._id,
@@ -199,6 +203,15 @@ export const request = mutation({
       endDate: args.endDate,
       status: "pending",
     });
+
+    // Create notification event in the same transaction.
+    await enqueueLoanEvent(
+      ctx,
+      loanId,
+      "loan.requested"
+    );
+
+    return loanId;
   },
 });
 
@@ -262,6 +275,13 @@ export const approve = mutation({
       status: "approved",
     });
 
+    // Notify the borrower.
+    await enqueueLoanEvent(
+      ctx,
+      loan._id,
+      "loan.approved"
+    );
+
     return {
       success: true,
       loanId: loan._id,
@@ -300,6 +320,13 @@ export const decline = mutation({
       status: "declined",
     });
 
+    // Notify the borrower.
+    await enqueueLoanEvent(
+      ctx,
+      loan._id,
+      "loan.declined"
+    );
+
     return {
       success: true,
       loanId: loan._id,
@@ -328,6 +355,7 @@ export const markReturned = mutation({
       );
     }
 
+    // Idempotent return operation.
     if (loan.status === "returned") {
       return {
         success: true,
@@ -351,6 +379,13 @@ export const markReturned = mutation({
     await ctx.db.patch(loan._id, {
       status: "returned",
     });
+
+    // Notify the borrower that the return was recorded.
+    await enqueueLoanEvent(
+      ctx,
+      loan._id,
+      "loan.returned"
+    );
 
     return {
       success: true,
@@ -386,16 +421,27 @@ export const listMyRequests = query({
         return {
           _id: loan._id,
           toolId: loan.toolId,
-          toolName: tool?.name ?? "Removed tool",
-          category: tool?.category ?? "Unknown",
-          lenderName: owner?.name ?? "Unknown lender",
-          trustedLender: owner?.trustedLender ?? false,
+
+          toolName:
+            tool?.name ?? "Removed tool",
+
+          category:
+            tool?.category ?? "Unknown",
+
+          lenderName:
+            owner?.name ?? "Unknown lender",
+
+          trustedLender:
+            owner?.trustedLender ?? false,
+
           startDate: loan.startDate,
           endDate: loan.endDate,
           status: loan.status,
           createdAt: loan._creationTime,
           lastReminderAt: loan.lastReminderAt,
-          isArchived: tool?.isArchived ?? false,
+
+          isArchived:
+            tool?.isArchived ?? false,
         };
       })
     );
@@ -423,6 +469,7 @@ export const listIncomingRequests = query({
     return await Promise.all(
       loans.map(async (loan) => {
         const tool = await ctx.db.get(loan.toolId);
+
         const borrower = await ctx.db.get(
           loan.borrowerId
         );
@@ -430,16 +477,24 @@ export const listIncomingRequests = query({
         return {
           _id: loan._id,
           toolId: loan.toolId,
-          toolName: tool?.name ?? "Removed tool",
-          category: tool?.category ?? "Unknown",
+
+          toolName:
+            tool?.name ?? "Removed tool",
+
+          category:
+            tool?.category ?? "Unknown",
+
           borrowerName:
             borrower?.name ?? "Unknown borrower",
+
           startDate: loan.startDate,
           endDate: loan.endDate,
           status: loan.status,
           createdAt: loan._creationTime,
           lastReminderAt: loan.lastReminderAt,
-          isArchived: tool?.isArchived ?? false,
+
+          isArchived:
+            tool?.isArchived ?? false,
         };
       })
     );
