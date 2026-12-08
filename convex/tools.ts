@@ -2,6 +2,9 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { requireUser } from "./auth";
 
+import type { QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+
 const ALLOWED_CATEGORIES = [
   "Power Tools",
   "Hand Tools",
@@ -61,6 +64,91 @@ function validateToolInput(args: {
 }
 
 // ==================================================
+// Dynamic availability calculation
+// ==================================================
+
+type AvailabilityStatus =
+  | "available"
+  | "on_loan"
+  | "overdue"
+  | "unavailable"
+  | "archived";
+
+async function getToolAvailability(
+  ctx: QueryCtx,
+  tool: Doc<"tools">,
+  today: string
+) {
+  const loans = await ctx.db
+    .query("loans")
+    .withIndex("by_tool", (q) =>
+      q.eq("toolId", tool._id)
+    )
+    .collect();
+
+  const approvedLoans = loans.filter(
+    (loan) => loan.status === "approved"
+  );
+
+  const overdueLoan = approvedLoans.find(
+    (loan) => loan.endDate < today
+  );
+
+  const currentLoan = approvedLoans.find(
+    (loan) =>
+      loan.startDate <= today &&
+      loan.endDate >= today
+  );
+
+  const upcomingLoans = approvedLoans
+    .filter((loan) => loan.startDate > today)
+    .sort((a, b) =>
+      a.startDate.localeCompare(b.startDate)
+    );
+
+  const nextReservation = upcomingLoans[0];
+
+  let availabilityStatus: AvailabilityStatus =
+    "available";
+
+  if (tool.isArchived) {
+    availabilityStatus = "archived";
+  } else if (!tool.isAvailable) {
+    availabilityStatus = "unavailable";
+  } else if (overdueLoan) {
+    availabilityStatus = "overdue";
+  } else if (currentLoan) {
+    availabilityStatus = "on_loan";
+  }
+
+  return {
+    availabilityStatus,
+
+    isAvailable:
+      availabilityStatus === "available",
+
+    canRequest:
+      !tool.isArchived &&
+      tool.isAvailable &&
+      !overdueLoan,
+
+    expectedReturnDate:
+      overdueLoan?.endDate ??
+      currentLoan?.endDate ??
+      null,
+
+    nextReservationStart:
+      nextReservation?.startDate ?? null,
+
+    nextReservationEnd:
+      nextReservation?.endDate ?? null,
+
+    upcomingReservationCount:
+      upcomingLoans.length,
+  };
+}
+
+// ==================================================
 // 1. Public tool listings
 // ==================================================
 
@@ -68,6 +156,10 @@ export const listPublic = query({
   args: {},
 
   handler: async (ctx) => {
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
+
     const tools = await ctx.db
       .query("tools")
       .withIndex("by_available", (q) =>
@@ -75,8 +167,32 @@ export const listPublic = query({
       )
       .collect();
 
-    return tools
-      .filter((tool) => !tool.isArchived)
+    const activeTools = tools.filter(
+      (tool) => !tool.isArchived
+    );
+
+    const results = await Promise.all(
+      activeTools.map(async (tool) => {
+        const availability =
+          await getToolAvailability(
+            ctx,
+            tool,
+            today
+          );
+
+        return {
+          _id: tool._id,
+          name: tool.name,
+          category: tool.category,
+          availableNow: availability.isAvailable,
+        };
+      })
+    );
+
+    // Public users receive only currently
+    // available tool names and categories.
+    return results
+      .filter((tool) => tool.availableNow)
       .map((tool) => ({
         _id: tool._id,
         name: tool.name,
@@ -86,7 +202,7 @@ export const listPublic = query({
 });
 
 // ==================================================
-// 2. Create a new tool listing
+// 2. Create a tool listing
 // ==================================================
 
 export const create = mutation({
@@ -112,7 +228,7 @@ export const create = mutation({
 });
 
 // ==================================================
-// 3. Update an existing tool listing
+// 3. Update an existing listing
 // ==================================================
 
 export const update = mutation({
@@ -173,7 +289,6 @@ export const remove = mutation({
       );
     }
 
-    // Idempotent archive operation
     if (tool.isArchived) {
       return {
         success: true,
@@ -188,8 +303,6 @@ export const remove = mutation({
       archivedBy: user._id,
     });
 
-    // Decline pending requests for archived tools.
-    // Preserve approved and completed loans.
     const loans = await ctx.db
       .query("loans")
       .withIndex("by_tool", (q) =>
@@ -213,7 +326,7 @@ export const remove = mutation({
 });
 
 // ==================================================
-// 5. List tools for authenticated users
+// 5. List authenticated tools
 // ==================================================
 
 export const listAll = query({
@@ -223,6 +336,10 @@ export const listAll = query({
 
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
 
     if (
       args.category !== undefined &&
@@ -249,7 +366,16 @@ export const listAll = query({
 
     return await Promise.all(
       filteredTools.map(async (tool) => {
-        const owner = await ctx.db.get(tool.ownerId);
+        const [owner, availability] =
+          await Promise.all([
+            ctx.db.get(tool.ownerId),
+
+            getToolAvailability(
+              ctx,
+              tool,
+              today
+            ),
+          ]);
 
         return {
           _id: tool._id,
@@ -257,8 +383,12 @@ export const listAll = query({
           category: tool.category,
           condition: tool.condition,
           description: tool.description,
-          isAvailable: tool.isAvailable,
-          isOwner: tool.ownerId === user._id,
+
+          ...availability,
+
+          isOwner:
+            tool.ownerId === user._id,
+
           trustedLender:
             owner?.trustedLender ?? false,
         };
@@ -268,7 +398,7 @@ export const listAll = query({
 });
 
 // ==================================================
-// 6. Retrieve the authenticated user's own listings
+// 6. List user's own tools
 // ==================================================
 
 export const listMine = query({
@@ -277,6 +407,10 @@ export const listMine = query({
   handler: async (ctx) => {
     const user = await requireUser(ctx);
 
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
+
     const tools = await ctx.db
       .query("tools")
       .withIndex("by_owner", (q) =>
@@ -284,16 +418,31 @@ export const listMine = query({
       )
       .collect();
 
-    return tools
-      .filter((tool) => !tool.isArchived)
-      .map((tool) => ({
-        _id: tool._id,
-        name: tool.name,
-        category: tool.category,
-        condition: tool.condition,
-        description: tool.description,
-        isAvailable: tool.isAvailable,
-        createdAt: tool._creationTime,
-      }));
+    const activeTools = tools.filter(
+      (tool) => !tool.isArchived
+    );
+
+    return await Promise.all(
+      activeTools.map(async (tool) => {
+        const availability =
+          await getToolAvailability(
+            ctx,
+            tool,
+            today
+          );
+
+        return {
+          _id: tool._id,
+          name: tool.name,
+          category: tool.category,
+          condition: tool.condition,
+          description: tool.description,
+
+          ...availability,
+
+          createdAt: tool._creationTime,
+        };
+      })
+    );
   },
 });
