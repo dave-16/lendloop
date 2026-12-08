@@ -4,7 +4,7 @@ import { requireUser } from "./auth";
 
 import type { QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-
+import { enqueueLoanEvent } from "./automation";
 const ALLOWED_CATEGORIES = [
   "Power Tools",
   "Hand Tools",
@@ -313,12 +313,19 @@ export const remove = mutation({
       .collect();
 
     for (const loan of loans) {
-      if (loan.status === "pending") {
-        await ctx.db.patch(loan._id, {
-          status: "declined",
-        });
-      }
-    }
+  if (loan.status === "pending") {
+    await ctx.db.patch(loan._id, {
+      status: "declined",
+    });
+
+    // Notify the borrower when a listing is archived.
+    await enqueueLoanEvent(
+      ctx,
+      loan._id,
+      "loan.declined"
+    );
+  }
+}
 
     return {
       success: true,
