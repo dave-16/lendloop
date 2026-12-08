@@ -11,6 +11,7 @@
 import type * as admin from "../admin.js";
 import type * as auth from "../auth.js";
 import type * as automation from "../automation.js";
+import type * as automationWorker from "../automationWorker.js";
 import type * as hmac from "../hmac.js";
 import type * as loans from "../loans.js";
 import type * as tools from "../tools.js";
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   auth: typeof auth;
   automation: typeof automation;
+  automationWorker: typeof automationWorker;
   hmac: typeof hmac;
   loans: typeof loans;
   tools: typeof tools;
