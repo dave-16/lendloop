@@ -9,14 +9,41 @@ type ToolFilter =
   | "all"
   | "active"
   | "available"
+  | "on_loan"
+  | "overdue"
+  | "unavailable"
   | "archived";
+
+const STATUS_STYLES = {
+  available: {
+    label: "Available",
+    style: "bg-green-500/10 text-green-500",
+  },
+  on_loan: {
+    label: "On Loan",
+    style: "bg-yellow-500/10 text-yellow-500",
+  },
+  overdue: {
+    label: "Overdue",
+    style: "bg-red-500/10 text-red-400",
+  },
+  unavailable: {
+    label: "Unavailable",
+    style: "bg-gray-500/10 text-gray-400",
+  },
+  archived: {
+    label: "Archived",
+    style: "bg-orange-500/10 text-orange-400",
+  },
+};
 
 export default function AdminTools() {
   const tools = useQuery(api.admin.listTools);
   const removeTool = useMutation(api.tools.remove);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<ToolFilter>("all");
+  const [filter, setFilter] =
+    useState<ToolFilter>("all");
 
   const [processingId, setProcessingId] =
     useState<Id<"tools"> | null>(null);
@@ -63,18 +90,62 @@ export default function AdminTools() {
     );
   }
 
-  const activeCount = tools.filter(
-    (tool) => !tool.isArchived
-  ).length;
-
-  const archivedCount = tools.filter(
-    (tool) => tool.isArchived
-  ).length;
-
-  const availableCount = tools.filter(
-    (tool) =>
-      !tool.isArchived && tool.isAvailable
-  ).length;
+  const statistics: {
+    label: string;
+    value: number;
+    style: string;
+    filter: ToolFilter;
+  }[] = [
+    {
+      label: "Total records",
+      value: tools.length,
+      style: "text-current",
+      filter: "all",
+    },
+    {
+      label: "Active listings",
+      value: tools.filter(
+        (tool) => !tool.isArchived
+      ).length,
+      style: "text-current",
+      filter: "active",
+    },
+    {
+      label: "Available",
+      value: tools.filter(
+        (tool) =>
+          tool.availabilityStatus === "available"
+      ).length,
+      style: "text-green-500",
+      filter: "available",
+    },
+    {
+      label: "On loan",
+      value: tools.filter(
+        (tool) =>
+          tool.availabilityStatus === "on_loan"
+      ).length,
+      style: "text-yellow-500",
+      filter: "on_loan",
+    },
+    {
+      label: "Overdue",
+      value: tools.filter(
+        (tool) =>
+          tool.availabilityStatus === "overdue"
+      ).length,
+      style: "text-red-400",
+      filter: "overdue",
+    },
+    {
+      label: "Archived",
+      value: tools.filter(
+        (tool) => tool.isArchived
+      ).length,
+      style: "text-orange-400",
+      filter: "archived",
+    },
+  ];
 
   const searchTerm = search.trim().toLowerCase();
 
@@ -87,70 +158,50 @@ export default function AdminTools() {
     const matchesFilter =
       filter === "all" ||
       (filter === "active" && !tool.isArchived) ||
-      (filter === "archived" && tool.isArchived) ||
-      (
-        filter === "available" &&
-        !tool.isArchived &&
-        tool.isAvailable
-      );
+      tool.availabilityStatus === filter;
 
     return matchesSearch && matchesFilter;
   });
 
   return (
     <section className="mt-6">
+      {/* Heading */}
       <div className="mb-6">
         <h3 className="text-xl font-semibold">
           Tool moderation
         </h3>
 
         <p className="mt-1 text-sm text-gray-400">
-          Manage community listings and preserve
-          historical loan records.
+          Monitor tool availability, manage listings
+          and preserve historical loan records.
         </p>
       </div>
 
-      {/* Statistics */}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
-            Total records
-          </p>
+      {/* Clickable statistics */}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {statistics.map((stat) => (
+          <button
+            key={stat.label}
+            type="button"
+            aria-pressed={filter === stat.filter}
+            onClick={() => setFilter(stat.filter)}
+            className={`rounded-xl border p-4 text-left transition-colors ${
+              filter === stat.filter
+                ? "border-blue-500/60 bg-blue-500/5"
+                : "border-gray-700 hover:border-gray-500"
+            }`}
+          >
+            <p className="text-xs text-gray-400">
+              {stat.label}
+            </p>
 
-          <p className="mt-2 text-2xl font-bold">
-            {tools.length}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
-            Active listings
-          </p>
-
-          <p className="mt-2 text-2xl font-bold">
-            {activeCount}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
-            Available listings
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-green-500">
-            {availableCount}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
-            Archived listings
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-orange-400">
-            {archivedCount}
-          </p>
-        </div>
+            <p
+              className={`mt-2 text-2xl font-bold ${stat.style}`}
+            >
+              {stat.value}
+            </p>
+          </button>
+        ))}
       </div>
 
       {/* Search and filters */}
@@ -174,9 +225,23 @@ export default function AdminTools() {
         >
           <option value="all">All listings</option>
           <option value="active">Active listings</option>
-          <option value="available">Available listings</option>
-          <option value="archived">Archived listings</option>
+          <option value="available">Available today</option>
+          <option value="on_loan">On loan</option>
+          <option value="overdue">Overdue</option>
+          <option value="unavailable">Unavailable</option>
+          <option value="archived">Archived</option>
         </select>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSearch("");
+            setFilter("all");
+          }}
+          className="rounded-lg border border-gray-600 px-4 py-2 text-sm"
+        >
+          Clear filters
+        </button>
       </div>
 
       {/* Feedback */}
@@ -206,7 +271,8 @@ export default function AdminTools() {
           </h4>
 
           <p className="mt-2 text-sm">
-            Archive {confirmation.name}?
+            Archive{" "}
+            <strong>{confirmation.name}</strong>?
           </p>
 
           <p className="mt-2 text-sm text-gray-400">
@@ -243,7 +309,7 @@ export default function AdminTools() {
         </div>
       )}
 
-      {/* Listings table */}
+      {/* Tool records */}
       {filteredTools.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-700 p-8 text-center">
           <p className="font-medium">
@@ -262,112 +328,169 @@ export default function AdminTools() {
                 <th className="p-4">Tool</th>
                 <th className="p-4">Owner</th>
                 <th className="p-4">Condition</th>
-                <th className="p-4">Status</th>
+                <th className="p-4">Availability</th>
+                <th className="p-4">Reservations</th>
                 <th className="p-4">Listed on</th>
                 <th className="p-4">Actions</th>
               </tr>
             </thead>
 
             <tbody>
-              {filteredTools.map((tool) => (
-                <tr
-                  key={tool._id}
-                  className="border-b border-gray-800 last:border-b-0"
-                >
-                  <td className="p-4">
-                    <p className="font-medium">
-                      {tool.name}
-                    </p>
+              {filteredTools.map((tool) => {
+                const status =
+                  STATUS_STYLES[
+                    tool.availabilityStatus
+                  ];
 
-                    <p className="mt-1 text-xs text-gray-400">
-                      {tool.category}
-                    </p>
-                  </td>
+                return (
+                  <tr
+                    key={tool._id}
+                    className="border-b border-gray-800 last:border-b-0"
+                  >
+                    {/* Tool information */}
+                    <td className="p-4">
+                      <p className="font-medium">
+                        {tool.name}
+                      </p>
 
-                  <td className="p-4">
-                    <p>{tool.ownerName}</p>
+                      <p className="mt-1 text-xs text-gray-400">
+                        {tool.category}
+                      </p>
+                    </td>
 
-                    {tool.trustedLender && (
-                      <span className="mt-1 inline-block rounded-md bg-blue-500/10 px-2 py-1 text-xs text-blue-400">
-                        Trusted Lender
-                      </span>
-                    )}
-                  </td>
+                    {/* Owner */}
+                    <td className="p-4">
+                      <p>{tool.ownerName}</p>
 
-                  <td className="p-4">
-                    {tool.condition}
-                  </td>
-
-                  <td className="p-4">
-                    {tool.isArchived ? (
-                      <div>
-                        <span className="rounded-full bg-orange-500/10 px-3 py-1 text-xs text-orange-400">
-                          Archived
+                      {tool.trustedLender && (
+                        <span className="mt-1 inline-block rounded-md bg-blue-500/10 px-2 py-1 text-xs text-blue-400">
+                          Trusted Lender
                         </span>
+                      )}
+                    </td>
 
-                        {tool.archivedAt !== undefined && (
+                    {/* Condition */}
+                    <td className="p-4">
+                      {tool.condition}
+                    </td>
+
+                    {/* Availability */}
+                    <td className="p-4">
+                      <span
+                        className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${status.style}`}
+                      >
+                        {status.label}
+                      </span>
+
+                      {tool.availabilityStatus ===
+                        "on_loan" &&
+                        tool.expectedReturnDate && (
+                          <p className="mt-2 whitespace-nowrap text-xs text-gray-400">
+                            Due: {tool.expectedReturnDate}
+                          </p>
+                        )}
+
+                      {tool.availabilityStatus ===
+                        "overdue" &&
+                        tool.expectedReturnDate && (
+                          <p className="mt-2 whitespace-nowrap text-xs text-red-400">
+                            Was due:{" "}
+                            {tool.expectedReturnDate}
+                          </p>
+                        )}
+
+                      {tool.isArchived &&
+                        tool.archivedAt !== undefined && (
                           <p className="mt-2 text-xs text-gray-500">
+                            Archived{" "}
                             {new Date(
                               tool.archivedAt
                             ).toLocaleDateString()}
                           </p>
                         )}
-                      </div>
-                    ) : (
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs ${
-                          tool.isAvailable
-                            ? "bg-green-500/10 text-green-500"
-                            : "bg-gray-500/10 text-gray-400"
-                        }`}
-                      >
-                        {tool.isAvailable
-                          ? "Available"
-                          : "Unavailable"}
-                      </span>
-                    )}
-                  </td>
+                    </td>
 
-                  <td className="whitespace-nowrap p-4 text-gray-400">
-                    {new Date(
-                      tool.createdAt
-                    ).toLocaleDateString()}
-                  </td>
+                    {/* Reservations */}
+                    <td className="p-4">
+                      {tool.nextReservationStart &&
+                      tool.nextReservationEnd ? (
+                        <div>
+                          <p className="whitespace-nowrap text-xs text-blue-400">
+                            {tool.nextReservationStart}
+                          </p>
 
-                  <td className="p-4">
-                    {tool.isArchived ? (
-                      <span className="text-xs text-gray-500">
-                        Record preserved
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={processingId !== null}
-                        onClick={() => {
-                          setError("");
-                          setSuccess("");
+                          <p className="mt-1 whitespace-nowrap text-xs text-gray-400">
+                            to {tool.nextReservationEnd}
+                          </p>
 
-                          setConfirmation({
-                            toolId: tool._id,
-                            name: tool.name,
-                          });
-                        }}
-                        className="whitespace-nowrap rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
-                      >
-                        Archive listing
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                          {tool.upcomingReservationCount >
+                            1 && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              +{" "}
+                              {
+                                tool.upcomingReservationCount -
+                                1
+                              }{" "}
+                              more
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-500">
+                          None scheduled
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Listing date */}
+                    <td className="whitespace-nowrap p-4 text-gray-400">
+                      {new Date(
+                        tool.createdAt
+                      ).toLocaleDateString()}
+                    </td>
+
+                    {/* Moderation action */}
+                    <td className="p-4">
+                      {tool.isArchived ? (
+                        <span className="text-xs text-gray-500">
+                          Record preserved
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={processingId !== null}
+                          onClick={() => {
+                            setError("");
+                            setSuccess("");
+
+                            setConfirmation({
+                              toolId: tool._id,
+                              name: tool.name,
+                            });
+                          }}
+                          className="whitespace-nowrap rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                        >
+                          Archive listing
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      <p className="mt-4 text-xs text-gray-500">
-        Showing {filteredTools.length} of {tools.length} records.
-      </p>
+      <div className="mt-4 flex flex-wrap justify-between gap-2">
+        <p className="text-xs text-gray-500">
+          Showing {filteredTools.length} of {tools.length} records.
+        </p>
+
+        <p className="text-xs text-gray-500">
+          Availability dates use UTC.
+        </p>
+      </div>
     </section>
   );
 }
