@@ -1,9 +1,13 @@
 "use client";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-
+import useUtcDate from "./hooks/useUtcDate";
 export default function PublicToolList() {
-  const tools = useQuery(api.tools.listPublic);
+  const refreshDate = useUtcDate();
+
+const tools = useQuery(api.tools.listPublic, {
+  refreshDate,
+});
 
   if (tools === undefined) return <p className="mt-6">Loading tools...</p>;
   if (tools.length === 0) return <p className="mt-6">No tools listed yet.</p>;

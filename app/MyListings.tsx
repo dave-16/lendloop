@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import EditToolForm from "./EditToolForm";
+import useUtcDate from "./hooks/useUtcDate";
 
 const AVAILABILITY_STYLES = {
   available: {
@@ -30,7 +31,11 @@ const AVAILABILITY_STYLES = {
 };
 
 export default function MyListings() {
-  const tools = useQuery(api.tools.listMine);
+  const refreshDate = useUtcDate();
+
+const tools = useQuery(api.tools.listMine, {
+  refreshDate,
+});
   const removeTool = useMutation(api.tools.remove);
 
   const [editingId, setEditingId] =

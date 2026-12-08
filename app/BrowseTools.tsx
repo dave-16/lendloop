@@ -5,7 +5,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import BorrowToolForm from "./BorrowToolForm";
-
+import useUtcDate from "./hooks/useUtcDate";
 const CATEGORIES = [
   "Power Tools",
   "Hand Tools",
@@ -54,10 +54,14 @@ export default function BrowseTools() {
   const [selectedToolId, setSelectedToolId] =
     useState<Id<"tools"> | null>(null);
 
-  const tools = useQuery(
-    api.tools.listAll,
-    category ? { category } : {}
-  );
+  const refreshDate = useUtcDate();
+
+const tools = useQuery(
+  api.tools.listAll,
+  category
+    ? { category, refreshDate }
+    : { refreshDate }
+);
 
   if (tools === undefined) {
     return (

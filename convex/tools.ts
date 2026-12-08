@@ -153,7 +153,9 @@ async function getToolAvailability(
 // ==================================================
 
 export const listPublic = query({
-  args: {},
+  args: {
+    refreshDate: v.optional(v.string()),
+  },
 
   handler: async (ctx) => {
     const today = new Date()
@@ -332,6 +334,7 @@ export const remove = mutation({
 export const listAll = query({
   args: {
     category: v.optional(v.string()),
+    refreshDate: v.optional(v.string()),
   },
 
   handler: async (ctx, args) => {
@@ -402,7 +405,9 @@ export const listAll = query({
 // ==================================================
 
 export const listMine = query({
-  args: {},
+  args: {
+    refreshDate: v.optional(v.string()),
+  },
 
   handler: async (ctx) => {
     const user = await requireUser(ctx);
