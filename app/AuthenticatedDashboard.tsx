@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useConvexAuth } from "convex/react";
+import { useQuery } from "convex/react";
+import { UserButton } from "@clerk/nextjs";
+import NotificationToasts from "./NotificationToasts";
 import { api } from "@/convex/_generated/api";
 
 import BrowseTools from "./BrowseTools";
@@ -10,6 +12,7 @@ import CreateToolForm from "./CreateToolForm";
 import MyRequests from "./MyRequests";
 import IncomingRequests from "./IncomingRequests";
 import AdminDashboard from "./AdminDashboard";
+import NotificationBell from "./NotificationBell";
 
 type DashboardTab =
   | "browse"
@@ -19,192 +22,268 @@ type DashboardTab =
   | "incoming"
   | "admin";
 
-const TABS: {
-  id: DashboardTab;
-  label: string;
-  adminOnly?: boolean;
-}[] = [
-  {
-    id: "browse",
-    label: "Browse Tools",
-  },
-  {
-    id: "listings",
-    label: "My Listings",
-  },
-  {
-    id: "create",
-    label: "List a Tool",
-  },
-  {
-    id: "requests",
-    label: "My Requests",
-  },
-  {
-    id: "incoming",
-    label: "Incoming Requests",
-  },
-  {
-    id: "admin",
-    label: "Admin Panel",
-    adminOnly: true,
-  },
-];
-
 export default function AuthenticatedDashboard() {
-  const { isLoading, isAuthenticated } =
-    useConvexAuth();
-
   const [activeTab, setActiveTab] =
     useState<DashboardTab>("browse");
 
-  const user = useQuery(
-    api.users.current,
-    isAuthenticated ? {} : "skip"
+  const currentUser = useQuery(
+    api.users.current
   );
 
   const incomingRequests = useQuery(
     api.loans.listIncomingRequests,
-    isAuthenticated && user ? {} : "skip"
+    currentUser ? {} : "skip"
   );
-
-  if (isLoading) {
-    return (
-      <p className="mt-8 text-gray-400">
-        Connecting to LendLoop...
-      </p>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <p className="mt-8 text-gray-400">
-        Please sign in to continue.
-      </p>
-    );
-  }
-
-  if (user === undefined) {
-    return (
-      <p className="mt-8 text-gray-400">
-        Loading your profile...
-      </p>
-    );
-  }
-
-  if (user === null) {
-    return (
-      <p className="mt-8 text-gray-400">
-        Setting up your LendLoop account...
-      </p>
-    );
-  }
-
-  const isAdmin = user.role === "admin";
 
   const pendingCount =
     incomingRequests?.filter(
       (request) => request.status === "pending"
     ).length ?? 0;
 
-  const visibleTabs = TABS.filter(
-    (tab) => !tab.adminOnly || isAdmin
-  );
+  const isAdmin =
+    currentUser?.role === "admin";
 
-  // Prevent an administrator-only tab from remaining
-  // active if administrator permissions are revoked.
-  const currentTab =
-    activeTab === "admin" && !isAdmin
-      ? "browse"
-      : activeTab;
+  const tabs: {
+    id: DashboardTab;
+    label: string;
+    count?: number;
+  }[] = [
+    {
+      id: "browse",
+      label: "Browse Tools",
+    },
+    {
+      id: "listings",
+      label: "My Listings",
+    },
+    {
+      id: "create",
+      label: "+ List a Tool",
+    },
+    {
+      id: "requests",
+      label: "My Requests",
+    },
+    {
+      id: "incoming",
+      label: "Incoming Requests",
+      count: pendingCount,
+    },
+  ];
 
-  return (
-    <div className="mt-8">
-      {/* Welcome section */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-semibold">
-            Welcome, {user.name}
-          </h2>
+  if (isAdmin) {
+    tabs.push({
+      id: "admin",
+      label: "Admin Dashboard",
+    });
+  }
 
-          <p className="mt-2 text-sm text-gray-400">
-            Borrow, lend and share tools with your
-            community.
+  if (!currentUser) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
+
+          <p className="mt-4 text-sm text-gray-500">
+            Preparing your dashboard...
           </p>
         </div>
+      </main>
+    );
+  }
 
-        <div className="flex flex-wrap gap-2">
-          {user.trustedLender && (
-            <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400">
-              Trusted Lender
-            </span>
-          )}
+  return (
+    <div className="min-h-screen bg-gray-50">
 
-          {isAdmin && (
-            <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-xs font-medium text-purple-400">
-              Administrator
-            </span>
-          )}
-        </div>
-      </div>
+        <NotificationToasts />
+      {/* Dashboard header */}
 
-      {/* Dashboard navigation */}
-      <nav
-        aria-label="Dashboard navigation"
-        className="flex flex-wrap gap-2 border-b border-gray-700 pb-4"
-      >
-        {visibleTabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-pressed={currentTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              currentTab === tab.id
-                ? "bg-white text-black"
-                : tab.id === "admin"
-                  ? "border border-purple-500/30 text-purple-400 hover:bg-purple-500/10"
-                  : "text-gray-400 hover:bg-gray-500/10"
-            }`}
+      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+
+          <div className="flex min-h-20 items-center justify-between gap-4">
+
+            {/* Brand */}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("browse")}
+              className="flex items-center gap-3 text-left"
+            >
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-xl font-bold text-white">
+                L
+              </div>
+
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-gray-900">
+                  LendLoop
+                </h1>
+
+                <p className="hidden text-xs text-gray-500 sm:block">
+                  Borrow. Lend. Connect.
+                </p>
+              </div>
+            </button>
+
+            {/* Account and notifications */}
+
+            <div className="flex items-center gap-3">
+
+              <div className="hidden text-right sm:block">
+                <p className="text-sm font-semibold text-gray-900">
+                  {currentUser.name}
+                </p>
+
+                <div className="flex items-center justify-end gap-2">
+
+                  {isAdmin && (
+                    <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-semibold text-purple-700">
+                      Admin
+                    </span>
+                  )}
+
+                  {currentUser.trustedLender && (
+                    <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700">
+                      Trusted Lender
+                    </span>
+                  )}
+
+                  {!isAdmin &&
+                    !currentUser.trustedLender && (
+                      <span className="text-xs text-gray-500">
+                        Member
+                      </span>
+                    )}
+
+                </div>
+              </div>
+
+              <NotificationBell
+                onNavigate={(tab) =>
+                  setActiveTab(tab)
+                }
+              />
+
+              <UserButton />
+
+            </div>
+          </div>
+
+          {/* Dashboard navigation */}
+
+          <nav
+            aria-label="Dashboard navigation"
+            className="flex gap-2 overflow-x-auto pb-3"
           >
-            {tab.label}
+            {tabs.map((tab) => {
+              const isActive =
+                activeTab === tab.id;
 
-            {tab.id === "incoming" &&
-              pendingCount > 0 && (
-                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">
-                  {pendingCount}
-                </span>
-              )}
-          </button>
-        ))}
-      </nav>
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-current={
+                    isActive ? "page" : undefined
+                  }
+                  onClick={() =>
+                    setActiveTab(tab.id)
+                  }
+                  className={`
+                    flex shrink-0 items-center gap-2
+                    rounded-lg px-4 py-2.5
+                    text-sm font-medium transition
+                    ${
+                      isActive
+                        ? "bg-blue-600 text-white"
+                        : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                    }
+                  `}
+                >
+                  {tab.label}
+
+                  {tab.count !== undefined &&
+                    tab.count > 0 && (
+                      <span
+                        className={`
+                          rounded-full px-2 py-0.5
+                          text-[10px] font-bold
+                          ${
+                            isActive
+                              ? "bg-white/20 text-white"
+                              : "bg-red-100 text-red-700"
+                          }
+                        `}
+                      >
+                        {tab.count >= 100
+                          ? "99+"
+                          : tab.count}
+                      </span>
+                    )}
+                </button>
+              );
+            })}
+          </nav>
+
+        </div>
+      </header>
 
       {/* Dashboard content */}
-      <main className="mt-6">
-        {currentTab === "browse" && (
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+
+        {activeTab === "browse" && (
           <BrowseTools />
         )}
 
-        {currentTab === "listings" && (
+        {activeTab === "listings" && (
           <MyListings />
         )}
 
-        {currentTab === "create" && (
+        {activeTab === "create" && (
           <CreateToolForm />
         )}
 
-        {currentTab === "requests" && (
+        {activeTab === "requests" && (
           <MyRequests />
         )}
 
-        {currentTab === "incoming" && (
+        {activeTab === "incoming" && (
           <IncomingRequests />
         )}
 
-        {currentTab === "admin" && isAdmin && (
+        {activeTab === "admin" && isAdmin && (
           <AdminDashboard />
         )}
+
+        {activeTab === "admin" && !isAdmin && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6">
+            <h2 className="font-semibold text-red-800">
+              Access denied
+            </h2>
+
+            <p className="mt-2 text-sm text-red-600">
+              Administrator privileges are required.
+            </p>
+          </div>
+        )}
+
       </main>
+
+      {/* Footer */}
+
+      <footer className="border-t border-gray-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-6 py-5 text-xs text-gray-500 sm:flex-row">
+          <p>
+            © {new Date().getFullYear()} LendLoop
+          </p>
+
+          <p>
+            Borrow responsibly. Share confidently.
+          </p>
+        </div>
+      </footer>
+
     </div>
   );
 }
