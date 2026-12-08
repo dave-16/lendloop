@@ -4,7 +4,7 @@ import {
 } from "./_generated/server";
 
 import { v } from "convex/values";
-
+import { internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
@@ -108,7 +108,9 @@ export async function enqueueLoanEvent(
     recipientId,
   });
 
-  return await ctx.db.insert("automationEvents", {
+ const automationEventId = await ctx.db.insert(
+  "automationEvents",
+  {
     eventId,
     eventType,
     loanId,
@@ -123,7 +125,18 @@ export async function enqueueLoanEvent(
 
     createdAt: now,
     updatedAt: now,
-  });
+  }
+);
+
+// Trigger immediate notification delivery after
+// the current database transaction commits.
+await ctx.scheduler.runAfter(
+  0,
+  internal.automationWorker.deliverPendingEvents,
+  {}
+);
+
+return automationEventId;
 }
 
 // ==================================================
