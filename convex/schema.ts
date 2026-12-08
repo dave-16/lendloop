@@ -160,6 +160,9 @@ export default defineSchema({
 
     sentAt: v.optional(v.number()),
 
+// Undefined means the notification is unread.
+readAt: v.optional(v.number()),
+
     reminderDate: v.optional(v.string()),
 
     providerMessageId: v.optional(v.string()),
@@ -174,6 +177,10 @@ export default defineSchema({
     ])
     .index("by_loan", ["loanId"])
     .index("by_recipient", ["recipientId"])
+.index("by_recipient_read", [
+  "recipientId",
+  "readAt",
+])
     .index("by_event", ["eventId"])
     .index("by_status", ["status"]),
 
