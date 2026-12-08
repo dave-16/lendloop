@@ -1,9 +1,59 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { requireAdmin } from "./auth";
+import type { Doc } from "./_generated/dataModel";
+
+type AvailabilityStatus =
+  | "available"
+  | "on_loan"
+  | "overdue"
+  | "unavailable"
+  | "archived";
 
 // ==================================================
-// 1. Retrieve platform statistics
+// Shared availability calculation
+// ==================================================
+
+function getAvailabilityStatus(
+  tool: Doc<"tools">,
+  loans: Doc<"loans">[],
+  today: string
+): AvailabilityStatus {
+  if (tool.isArchived) {
+    return "archived";
+  }
+
+  if (!tool.isAvailable) {
+    return "unavailable";
+  }
+
+  const approvedLoans = loans.filter(
+    (loan) => loan.status === "approved"
+  );
+
+  const hasOverdueLoan = approvedLoans.some(
+    (loan) => loan.endDate < today
+  );
+
+  if (hasOverdueLoan) {
+    return "overdue";
+  }
+
+  const hasCurrentLoan = approvedLoans.some(
+    (loan) =>
+      loan.startDate <= today &&
+      loan.endDate >= today
+  );
+
+  if (hasCurrentLoan) {
+    return "on_loan";
+  }
+
+  return "available";
+}
+
+// ==================================================
+// 1. Platform statistics
 // ==================================================
 
 export const getStats = query({
@@ -12,11 +62,38 @@ export const getStats = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
 
-    const users = await ctx.db.query("users").collect();
-    const tools = await ctx.db.query("tools").collect();
-    const loans = await ctx.db.query("loans").collect();
+    const [users, tools, loans] = await Promise.all([
+      ctx.db.query("users").collect(),
+      ctx.db.query("tools").collect(),
+      ctx.db.query("loans").collect(),
+    ]);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
+
+    // Group loans by tool for efficient lookup.
+    const loansByTool = new Map<
+      string,
+      Doc<"loans">[]
+    >();
+
+    for (const loan of loans) {
+      const existing =
+        loansByTool.get(loan.toolId) ?? [];
+
+      existing.push(loan);
+
+      loansByTool.set(loan.toolId, existing);
+    }
+
+    const toolStatuses = tools.map((tool) =>
+      getAvailabilityStatus(
+        tool,
+        loansByTool.get(tool._id) ?? [],
+        today
+      )
+    );
 
     return {
       totalUsers: users.length,
@@ -27,8 +104,28 @@ export const getStats = query({
 
       totalTools: tools.length,
 
-      availableTools: tools.filter(
-        (tool) => tool.isAvailable
+      activeTools: toolStatuses.filter(
+        (status) => status !== "archived"
+      ).length,
+
+      availableTools: toolStatuses.filter(
+        (status) => status === "available"
+      ).length,
+
+      onLoanTools: toolStatuses.filter(
+        (status) => status === "on_loan"
+      ).length,
+
+      overdueTools: toolStatuses.filter(
+        (status) => status === "overdue"
+      ).length,
+
+      archivedTools: toolStatuses.filter(
+        (status) => status === "archived"
+      ).length,
+
+      unavailableTools: toolStatuses.filter(
+        (status) => status === "unavailable"
       ).length,
 
       totalLoans: loans.length,
@@ -59,7 +156,7 @@ export const getStats = query({
 });
 
 // ==================================================
-// 2. Retrieve registered users
+// 2. Registered users
 // ==================================================
 
 export const listUsers = query({
@@ -84,7 +181,7 @@ export const listUsers = query({
 });
 
 // ==================================================
-// 3. Assign or revoke Trusted Lender status
+// 3. Trusted Lender management
 // ==================================================
 
 export const setTrustedLender = mutation({
@@ -108,7 +205,6 @@ export const setTrustedLender = mutation({
       throw new Error("User not found");
     }
 
-    // Idempotent operation
     if (user.trustedLender !== args.trusted) {
       await ctx.db.patch(args.userId, {
         trustedLender: args.trusted,
@@ -124,7 +220,7 @@ export const setTrustedLender = mutation({
 });
 
 // ==================================================
-// 4. Retrieve all tool listings
+// 4. All tool listings with dynamic availability
 // ==================================================
 
 export const listTools = query({
@@ -133,6 +229,10 @@ export const listTools = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
 
+    const today = new Date()
+      .toISOString()
+      .slice(0, 10);
+
     const tools = await ctx.db
       .query("tools")
       .order("desc")
@@ -140,7 +240,45 @@ export const listTools = query({
 
     return await Promise.all(
       tools.map(async (tool) => {
-        const owner = await ctx.db.get(tool.ownerId);
+        const [owner, loans] = await Promise.all([
+          ctx.db.get(tool.ownerId),
+
+          ctx.db
+            .query("loans")
+            .withIndex("by_tool", (q) =>
+              q.eq("toolId", tool._id)
+            )
+            .collect(),
+        ]);
+
+        const availabilityStatus =
+          getAvailabilityStatus(
+            tool,
+            loans,
+            today
+          );
+
+        const approvedLoans = loans.filter(
+          (loan) => loan.status === "approved"
+        );
+
+        const overdueLoan = approvedLoans.find(
+          (loan) => loan.endDate < today
+        );
+
+        const currentLoan = approvedLoans.find(
+          (loan) =>
+            loan.startDate <= today &&
+            loan.endDate >= today
+        );
+
+        const upcomingLoans = approvedLoans
+          .filter((loan) => loan.startDate > today)
+          .sort((a, b) =>
+            a.startDate.localeCompare(b.startDate)
+          );
+
+        const nextReservation = upcomingLoans[0];
 
         return {
           _id: tool._id,
@@ -148,22 +286,48 @@ export const listTools = query({
           category: tool.category,
           condition: tool.condition,
           description: tool.description,
-          isAvailable: tool.isAvailable,
 
-          // Archive metadata
+          // Dynamic availability
+          isAvailable:
+            availabilityStatus === "available",
+
+          availabilityStatus,
+
+          expectedReturnDate:
+            overdueLoan?.endDate ??
+            currentLoan?.endDate ??
+            null,
+
+          nextReservationStart:
+            nextReservation?.startDate ?? null,
+
+          nextReservationEnd:
+            nextReservation?.endDate ?? null,
+
+          upcomingReservationCount:
+            upcomingLoans.length,
+
+          // Archive information
           isArchived: tool.isArchived ?? false,
           archivedAt: tool.archivedAt,
+          archivedBy: tool.archivedBy,
 
-          ownerName: owner?.name ?? "Unknown owner",
-          trustedLender: owner?.trustedLender ?? false,
+          // Owner information
+          ownerName:
+            owner?.name ?? "Unknown owner",
+
+          trustedLender:
+            owner?.trustedLender ?? false,
+
           createdAt: tool._creationTime,
         };
       })
     );
   },
 });
+
 // ==================================================
-// 5. Retrieve all platform loans
+// 5. All platform loans
 // ==================================================
 
 export const listLoans = query({
@@ -189,15 +353,28 @@ export const listLoans = query({
         return {
           _id: loan._id,
           toolId: loan.toolId,
-          toolName: tool?.name ?? "Removed tool",
-          category: tool?.category ?? "Unknown",
-          lenderName: owner?.name ?? "Unknown lender",
+
+          toolName:
+            tool?.name ?? "Removed tool",
+
+          category:
+            tool?.category ?? "Unknown",
+
+          lenderName:
+            owner?.name ?? "Unknown lender",
+
           borrowerName:
             borrower?.name ?? "Unknown borrower",
+
           startDate: loan.startDate,
           endDate: loan.endDate,
           status: loan.status,
+
           lastReminderAt: loan.lastReminderAt,
+
+          isArchived:
+            tool?.isArchived ?? false,
+
           createdAt: loan._creationTime,
         };
       })
