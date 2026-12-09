@@ -5,406 +5,165 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import BorrowToolForm from "./BorrowToolForm";
+import { CategoryArt, CategoryPhoto, ToolPicture } from "./EquipmentImages";
 import useUtcDate from "./hooks/useUtcDate";
-const CATEGORIES = [
-  "Power Tools",
-  "Hand Tools",
-  "Garden",
-  "Kitchen",
-  "Camping",
-  "Cleaning",
-  "Automotive",
-  "Other",
-];
 
-const AVAILABILITY_STYLES = {
-  available: {
-    label: "Available",
-    style: "bg-green-500/10 text-green-500",
-  },
+const CATEGORIES = ["Power Tools", "Hand Tools", "Garden", "Kitchen", "Camping", "Cleaning", "Automotive", "Other"];
 
-  on_loan: {
-    label: "On Loan",
-    style: "bg-yellow-500/10 text-yellow-500",
-  },
-
-  overdue: {
-    label: "Overdue",
-    style: "bg-red-500/10 text-red-400",
-  },
-
-  unavailable: {
-    label: "Unavailable",
-    style: "bg-gray-500/10 text-gray-400",
-  },
-
-  archived: {
-    label: "Archived",
-    style: "bg-orange-500/10 text-orange-400",
-  },
+const STATUS = {
+  available: { label: "Available today", style: "bg-[#E9F7EF] text-[#166534]" },
+  on_loan: { label: "On loan", style: "bg-[#FFF1CE] text-[#92400E]" },
+  overdue: { label: "Overdue", style: "bg-red-50 text-red-700" },
+  unavailable: { label: "Unavailable", style: "bg-neutral-100 text-neutral-600" },
+  archived: { label: "Archived", style: "bg-neutral-100 text-neutral-600" },
 };
 
 export default function BrowseTools() {
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
-
-  const [availableOnly, setAvailableOnly] =
-    useState(false);
-
-  const [selectedToolId, setSelectedToolId] =
-    useState<Id<"tools"> | null>(null);
-
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [selectedToolId, setSelectedToolId] = useState<Id<"tools"> | null>(null);
   const refreshDate = useUtcDate();
+  const tools = useQuery(api.tools.listAll, { refreshDate });
+  const term = search.trim().toLowerCase();
+  const filtered = tools?.filter((tool) =>
+    (!category || tool.category === category) &&
+    (!availableOnly || tool.isAvailable) &&
+    [tool.name, tool.category, tool.description].some((value) => value.toLowerCase().includes(term))
+  ) ?? [];
 
-const tools = useQuery(
-  api.tools.listAll,
-  category
-    ? { category, refreshDate }
-    : { refreshDate }
-);
-
-  if (tools === undefined) {
-    return (
-      <p className="mt-6 text-gray-400">
-        Loading community tools...
-      </p>
-    );
+  function chooseCategory(value: string) {
+    setCategory(value);
+    setSelectedToolId(null);
   }
 
-  const searchTerm = search.trim().toLowerCase();
-
-  const filteredTools = tools.filter((tool) => {
-    const matchesSearch =
-      tool.name.toLowerCase().includes(searchTerm) ||
-      tool.category.toLowerCase().includes(searchTerm) ||
-      tool.description.toLowerCase().includes(searchTerm);
-
-    const matchesAvailability =
-      !availableOnly || tool.isAvailable;
-
-    return matchesSearch && matchesAvailability;
-  });
-
-  const availableCount = tools.filter(
-    (tool) => tool.isAvailable
-  ).length;
-
-  const onLoanCount = tools.filter(
-    (tool) => tool.availabilityStatus === "on_loan"
-  ).length;
+  function clearFilters() {
+    setSearch("");
+    setCategory("");
+    setAvailableOnly(false);
+    setSelectedToolId(null);
+  }
 
   return (
-    <section className="mt-6">
-      {/* Heading */}
-      <div className="mb-6">
-        <h2 className="text-xl font-semibold">
-          Browse community tools
-        </h2>
-
-        <p className="mt-1 text-sm text-gray-400">
-          Find tools, check availability and request
-          borrowing dates.
-        </p>
+    <section className="space-y-8 pb-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">Community marketplace</p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-[-0.045em] text-[#171717] sm:text-4xl">Find your next tool.</h2>
+          <p className="mt-2 text-sm text-neutral-600">Discover equipment shared by your community.</p>
+        </div>
+        {tools && <p className="text-sm text-neutral-600"><span className="font-semibold text-[#166534]">{tools.filter((tool) => tool.isAvailable).length}</span> available today</p>}
       </div>
 
-      {/* Statistics */}
-      <div className="mb-6 grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-xs text-gray-400">
-            Total listings
-          </p>
-
-          <p className="mt-2 text-2xl font-bold">
-            {tools.length}
-          </p>
+      {/* Search and availability */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-3 rounded-full border border-[#E8E5DC] bg-white px-5 py-3.5 focus-within:ring-2 focus-within:ring-[#FFC400]">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-neutral-500" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+          <input type="search" aria-label="Search tools and equipment" placeholder="What are you looking for?" value={search} onChange={(e) => { setSearch(e.target.value); setSelectedToolId(null); }} className="min-w-0 flex-1 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-500" />
         </div>
-
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-xs text-gray-400">
-            Available today
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-green-500">
-            {availableCount}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-xs text-gray-400">
-            On loan
-          </p>
-
-          <p className="mt-2 text-2xl font-bold text-yellow-500">
-            {onLoanCount}
-          </p>
-        </div>
-      </div>
-
-      {/* Search and filters */}
-      <div className="mb-6 space-y-4">
-        <div className="flex flex-wrap gap-3">
-          <input
-            type="search"
-            aria-label="Search community tools"
-            placeholder="Search tools..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-48 flex-1 rounded-lg border border-gray-600 bg-transparent p-3"
-          />
-
-          <select
-            aria-label="Filter by category"
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value);
-              setSelectedToolId(null);
-            }}
-            className="rounded-lg border border-gray-600 bg-transparent p-3"
-          >
-            <option value="">
-              All categories
-            </option>
-
-            {CATEGORIES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={availableOnly}
-            onChange={(e) =>
-              setAvailableOnly(e.target.checked)
-            }
-            className="h-4 w-4"
-          />
-
+        <label className="flex cursor-pointer items-center gap-3 rounded-full border border-[#E8E5DC] bg-white px-5 py-3.5 text-sm font-medium text-neutral-700">
+          <input type="checkbox" checked={availableOnly} onChange={(e) => { setAvailableOnly(e.target.checked); setSelectedToolId(null); }} className="h-4 w-4 accent-[#D6A300]" />
           Available today only
         </label>
       </div>
 
-      {/* Tool cards */}
-      {filteredTools.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-700 p-10 text-center">
-          <h3 className="font-semibold">
-            No matching tools
-          </h3>
-
-          <p className="mt-2 text-sm text-gray-400">
-            Try another search or change your filters.
-          </p>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setCategory("");
-              setAvailableOnly(false);
-            }}
-            className="mt-4 rounded-lg border border-gray-600 px-4 py-2 text-sm"
-          >
-            Clear filters
-          </button>
+      {/* Visual categories */}
+      <div>
+        <h3 className="mb-4 text-lg font-semibold tracking-tight">Explore categories</h3>
+        <div className="flex gap-3 overflow-x-auto pb-3 sm:gap-4">
+          {["", ...CATEGORIES].map((item) => (
+            <button key={item || "all"} type="button" aria-pressed={category === item} onClick={() => chooseCategory(item)} className="group flex w-[90px] shrink-0 flex-col items-center gap-2 text-center sm:w-[106px]">
+              <span className={`flex h-[76px] w-[76px] items-center justify-center rounded-[25px] border transition sm:h-[88px] sm:w-[88px] ${category === item ? "border-[#D6A300] bg-[#FFF0B5] ring-2 ring-[#FFC400]/30" : "border-[#E8E5DC] bg-[#F3F1EB] group-hover:bg-[#FFF3C4]"}`}>
+                <CategoryPhoto key={item} category={item} className="h-full w-full rounded-[24px]" />
+              </span>
+              <span className={`text-xs font-medium ${category === item ? "text-neutral-900" : "text-neutral-600"}`}>{item || "All tools"}</span>
+            </button>
+          ))}
         </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredTools.map((tool) => {
-            const availability =
-              AVAILABILITY_STYLES[
-                tool.availabilityStatus
-              ];
+      </div>
 
-            return (
-              <article
-                key={tool._id}
-                className="flex flex-col rounded-xl border border-gray-700 p-5"
-              >
-                {/* Tool title and status */}
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="text-lg font-semibold">
-                    {tool.name}
-                  </h3>
-
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${availability.style}`}
-                  >
-                    {availability.label}
-                  </span>
-                </div>
-
-                {/* Tool metadata */}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <span className="rounded-md bg-gray-500/10 px-2 py-1 text-xs text-gray-400">
-                    {tool.category}
-                  </span>
-
-                  <span className="rounded-md bg-gray-500/10 px-2 py-1 text-xs text-gray-400">
-                    {tool.condition}
-                  </span>
-
-                  {tool.trustedLender && (
-                    <span className="rounded-md bg-blue-500/10 px-2 py-1 text-xs text-blue-400">
-                      Trusted Lender
-                    </span>
-                  )}
-
-                  {tool.isOwner && (
-                    <span className="rounded-md bg-purple-500/10 px-2 py-1 text-xs text-purple-400">
-                      Your listing
-                    </span>
-                  )}
-                </div>
-
-                <p className="mt-4 whitespace-pre-wrap break-words text-sm text-gray-400">
-                  {tool.description}
-                </p>
-
-                {/* Dynamic availability information */}
-                <div className="mt-4 space-y-2 rounded-lg border border-gray-700 p-3 text-xs">
-                  {tool.availabilityStatus ===
-                    "available" && (
-                    <p className="text-green-500">
-                      Available to borrow today.
-                    </p>
-                  )}
-
-                  {tool.availabilityStatus ===
-                    "on_loan" && (
-                    <>
-                      <p className="text-yellow-500">
-                        Currently borrowed.
-                      </p>
-
-                      {tool.expectedReturnDate && (
-                        <p className="text-gray-400">
-                          Expected return:{" "}
-                          {tool.expectedReturnDate}
-                        </p>
-                      )}
-
-                      <p className="text-gray-400">
-                        You can request non-conflicting
-                        future dates.
-                      </p>
-                    </>
-                  )}
-
-                  {tool.availabilityStatus ===
-                    "overdue" && (
-                    <>
-                      <p className="text-red-400">
-                        Awaiting overdue return.
-                      </p>
-
-                      {tool.expectedReturnDate && (
-                        <p className="text-gray-400">
-                          Return was due:{" "}
-                          {tool.expectedReturnDate}
-                        </p>
-                      )}
-
-                      <p className="text-gray-400">
-                        New requests are temporarily
-                        disabled.
-                      </p>
-                    </>
-                  )}
-
-                  {tool.availabilityStatus ===
-                    "unavailable" && (
-                    <p className="text-gray-400">
-                      This listing is unavailable.
-                    </p>
-                  )}
-
-                  {tool.nextReservationStart &&
-                    tool.nextReservationEnd && (
-                      <div className="border-t border-gray-700 pt-2">
-                        <p className="font-medium text-blue-400">
-                          Upcoming reservation
-                        </p>
-
-                        <p className="mt-1 text-gray-400">
-                          {tool.nextReservationStart}
-                          {" — "}
-                          {tool.nextReservationEnd}
-                        </p>
-
-                        {tool.upcomingReservationCount >
-                          1 && (
-                          <p className="mt-1 text-gray-500">
-                            {
-                              tool.upcomingReservationCount -
-                              1
-                            }{" "}
-                            additional reservation(s)
-                          </p>
-                        )}
-                      </div>
-                    )}
-                </div>
-
-                {/* Borrowing controls */}
-                <div className="mt-auto pt-5">
-                  {tool.isOwner ? (
-                    <p className="text-sm text-gray-500">
-                      Manage this tool in My Listings.
-                    </p>
-                  ) : tool.canRequest ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedToolId(
-                            selectedToolId === tool._id
-                              ? null
-                              : tool._id
-                          )
-                        }
-                        className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
-                      >
-                        {selectedToolId === tool._id
-                          ? "Cancel"
-                          : tool.availabilityStatus ===
-                              "on_loan"
-                            ? "Request future dates"
-                            : "Request to borrow"}
-                      </button>
-
-                      {selectedToolId === tool._id && (
-                        <div className="mt-4">
-                          <BorrowToolForm
-                            toolId={tool._id}
-                            toolName={tool.name}
-                            onClose={() => setSelectedToolId(null)}
-                          />
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="w-full cursor-not-allowed rounded-lg border border-gray-700 px-4 py-2.5 text-sm text-gray-500 opacity-60"
-                    >
-                      Temporarily unavailable
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+      <div>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xl font-semibold tracking-tight">{category || "Discover tools"}</h3>
+          <div className="flex items-center gap-3 text-sm text-neutral-500">
+            {tools && <span>{filtered.length} {filtered.length === 1 ? "listing" : "listings"}</span>}
+            {(search || category || availableOnly) && <button type="button" onClick={clearFilters} className="font-semibold text-neutral-800 underline underline-offset-4">Clear filters</button>}
+          </div>
         </div>
-      )}
 
-      <p className="mt-4 text-xs text-gray-500">
-        Showing {filteredTools.length} of {tools.length} listings.
-        Availability dates use UTC.
-      </p>
+        {tools === undefined ? (
+          <div role="status" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="animate-pulse rounded-[24px] border border-[#E8E5DC] bg-white p-3"><div className="aspect-[4/3] rounded-[18px] bg-[#F3F1EB]"/><div className="mt-4 h-5 w-2/3 rounded bg-neutral-100"/><div className="mt-3 h-4 w-1/2 rounded bg-neutral-100"/></div>)}
+            <span className="sr-only">Loading tools</span>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-[24px] border border-dashed border-[#D9D5CA] bg-white px-6 py-14 text-center">
+            <CategoryArt category="Other" className="mx-auto h-20 w-20" />
+            <h3 className="mt-4 text-lg font-semibold">No matching tools</h3>
+            <p className="mt-2 text-sm text-neutral-500">Try a different search or change your filters.</p>
+            <button type="button" onClick={clearFilters} className="mt-5 rounded-full bg-[#FFC400] px-5 py-3 text-sm font-semibold">Clear filters</button>
+          </div>
+        ) : (
+          <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {filtered.map((tool) => {
+              const status = STATUS[tool.availabilityStatus];
+              const expanded = selectedToolId === tool._id;
+              return (
+                <article key={tool._id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-[24px] border border-[#E8E5DC] bg-white shadow-sm transition hover:shadow-md">
+                  <div className="relative m-3 aspect-[4/3] overflow-hidden rounded-[18px] bg-[#F3F1EB]">
+                    <ToolPicture key={tool.imageUrl ?? "fallback"} imageUrl={tool.imageUrl} category={tool.category} name={tool.name} />
+                    <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1.5 text-[10px] font-semibold shadow-sm ${status.style}`}>{status.label}</span>
+                    {tool.isOwner && <span className="absolute right-2 top-2 rounded-full bg-white px-2.5 py-1.5 text-[10px] font-semibold text-neutral-700 shadow-sm">Your tool</span>}
+                  </div>
+                  <div className="flex flex-1 flex-col px-4 pb-4 pt-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">{tool.category}</p>
+                    <h4 className="mt-1 break-words text-lg font-semibold leading-tight tracking-tight text-neutral-900">{tool.name}</h4>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-full bg-[#F3F1EB] px-2.5 py-1 text-neutral-700">{tool.condition}</span>
+                      {tool.trustedLender && <span className="rounded-full bg-[#E9F7EF] px-2.5 py-1 font-medium text-green-800">✓ Trusted lender</span>}
+                    </div>
+                    <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-neutral-600">{tool.description}</p>
+                    <div className="mt-4 space-y-2 rounded-xl bg-[#FAF9F6] p-3 text-xs leading-5 text-neutral-600">
+                      {tool.availabilityStatus === "available" && <p className="font-medium text-green-800">Ready to borrow today.</p>}
+                      {tool.availabilityStatus === "on_loan" && <><p className="font-medium text-amber-800">Currently borrowed.</p>{tool.expectedReturnDate && <p>Expected return: {tool.expectedReturnDate}</p>}<p>Request non-conflicting future dates.</p></>}
+                      {tool.availabilityStatus === "overdue" && <><p className="font-medium text-red-700">Awaiting overdue return.</p>{tool.expectedReturnDate && <p>Return was due: {tool.expectedReturnDate}</p>}<p>New requests are temporarily disabled.</p></>}
+                      {tool.availabilityStatus === "unavailable" && <p>This listing is unavailable.</p>}
+                      {tool.nextReservationStart && tool.nextReservationEnd && <div className="border-t border-[#E8E5DC] pt-2"><p className="font-semibold text-neutral-800">Upcoming reservation</p><p>{tool.nextReservationStart} – {tool.nextReservationEnd}</p>{tool.upcomingReservationCount > 1 && <p>{tool.upcomingReservationCount - 1} additional reservation(s)</p>}</div>}
+                    </div>
+                    <div className="mt-auto pt-4">
+                      {tool.isOwner ? <p className="rounded-full bg-[#F3F1EB] px-3 py-3 text-center text-xs font-medium text-neutral-600">Manage in My Listings</p> : tool.canRequest ? (
+                        <>
+                          <button type="button" aria-expanded={expanded} onClick={() => setSelectedToolId(expanded ? null : tool._id)} className={`flex w-full items-center justify-between gap-2 rounded-full px-4 py-3 text-left text-sm font-semibold transition ${expanded ? "bg-neutral-100 text-neutral-800" : "bg-[#FFC400] text-[#171717] hover:bg-[#EAB308]"}`}>
+                            {expanded ? "Close request" : tool.availabilityStatus === "on_loan" ? "Request future dates" : "Request to borrow"}<span aria-hidden="true">{expanded ? "×" : "↗"}</span>
+                          </button>
+                          {expanded && <div className="mt-4 border-t border-[#E8E5DC] pt-4">
+                           
+                            <BorrowToolForm
+                                toolId={tool._id}
+                                toolName={tool.name}
+                                imageUrl={tool.imageUrl}
+                                category={tool.category}
+                                condition={tool.condition}
+                                description={tool.description}
+                                trustedLender={tool.trustedLender}
+                                expectedReturnDate={tool.expectedReturnDate}
+                                nextReservationStart={tool.nextReservationStart}
+                                nextReservationEnd={tool.nextReservationEnd}
+                                onClose={() => setSelectedToolId(null)}
+                              />
+                           
+                              </div>}
+                        </>
+                      ) : <button type="button" disabled className="w-full cursor-not-allowed rounded-full bg-neutral-100 px-3 py-3 text-xs font-medium text-neutral-500">Temporarily unavailable</button>}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+        {tools && <p className="mt-5 text-xs text-neutral-500">Showing {filtered.length} of {tools.length} listings. Availability dates use UTC.</p>}
+      </div>
     </section>
   );
 }
