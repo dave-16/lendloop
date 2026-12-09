@@ -18,27 +18,27 @@ const notificationStyles = {
   "loan.requested": {
     title: "New borrowing request",
     icon: "↗",
-    color: "bg-blue-600",
+    color: "bg-[#FFC400] text-black",
   },
   "loan.approved": {
     title: "Request approved",
     icon: "✓",
-    color: "bg-green-600",
+    color: "bg-green-100 text-green-800",
   },
   "loan.declined": {
     title: "Request declined",
     icon: "×",
-    color: "bg-red-600",
+    color: "bg-red-100 text-red-800",
   },
   "loan.returned": {
     title: "Tool returned",
     icon: "✓",
-    color: "bg-emerald-600",
+    color: "bg-emerald-100 text-emerald-800",
   },
   "loan.overdue": {
     title: "Overdue reminder",
     icon: "!",
-    color: "bg-amber-600",
+    color: "bg-amber-100 text-amber-900",
   },
 };
 
@@ -165,9 +165,9 @@ export default function NotificationToasts() {
       aria-atomic="false"
       className="
         pointer-events-none fixed
-        bottom-5 right-5 z-[100]
+        bottom-3 right-3 sm:bottom-5 sm:right-5 z-[100]
         flex w-[380px]
-        max-w-[calc(100vw-40px)]
+        max-w-[calc(100vw_-_24px)]
         flex-col gap-3
       "
     >
@@ -177,8 +177,8 @@ export default function NotificationToasts() {
           className="
             pointer-events-auto
             relative flex items-start gap-3
-            rounded-xl border border-gray-200
-            bg-white p-4 shadow-xl
+            rounded-[20px] border border-[#E8E5DC]
+            bg-white p-4 shadow-xl ll-fade-in
           "
         >
           {/* Event icon */}
@@ -187,8 +187,8 @@ export default function NotificationToasts() {
             className={`
               flex h-10 w-10 shrink-0
               items-center justify-center
-              rounded-full text-xl
-              font-bold text-white
+              rounded-xl text-xl
+              font-bold
               ${toast.color}
             `}
             aria-hidden="true"
@@ -217,7 +217,7 @@ export default function NotificationToasts() {
               {toast.message}
             </p>
 
-            <p className="mt-2 text-xs text-gray-400">
+            <p className="mt-2 text-xs text-neutral-500">
               Just now
             </p>
           </div>
@@ -230,7 +230,7 @@ export default function NotificationToasts() {
             onClick={() => dismissToast(toast.id)}
             className="
               rounded-md px-2 py-1
-              text-lg leading-none text-gray-400
+              text-lg leading-none text-neutral-500
               transition hover:bg-gray-100
               hover:text-gray-800
             "
