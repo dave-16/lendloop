@@ -29,7 +29,10 @@ export default defineSchema({
     category: v.string(),
     condition: v.string(),
     description: v.string(),
-    isAvailable: v.boolean(),
+
+imageStorageId: v.optional(v.id("_storage")),
+
+isAvailable: v.boolean(),
 
     isArchived: v.optional(v.boolean()),
     archivedAt: v.optional(v.number()),
@@ -188,6 +191,21 @@ readAt: v.optional(v.number()),
   // 6. HTTP request idempotency records
   // ==================================================
 
+
+
+  toolImages: defineTable({
+  ownerId: v.id("users"),
+  storageId: v.id("_storage"),
+  contentType: v.string(),
+  size: v.number(),
+  createdAt: v.number(),
+  toolId: v.optional(v.id("tools")),
+})
+  .index("by_owner", ["ownerId"])
+  .index("by_storage", ["storageId"])
+  .index("by_tool", ["toolId"]),
+
+  
   idempotencyKeys: defineTable({
     key: v.string(),
 
