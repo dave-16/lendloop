@@ -66,7 +66,7 @@ export default function AdminUsers() {
 
   if (users === undefined || currentUser === undefined) {
     return (
-      <p className="mt-6 text-gray-400">
+      <p className="mt-6 text-neutral-600">
         Loading registered users...
       </p>
     );
@@ -96,21 +96,21 @@ export default function AdminUsers() {
   ).length;
 
   return (
-    <section className="mt-6">
+    <section className="mt-6 min-w-0">
       <div className="mb-6">
-        <h3 className="text-xl font-semibold">
+        <h3 className="text-2xl font-semibold tracking-tight">
           User management
         </h3>
 
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-neutral-600">
           Manage registered users and trusted lenders.
         </p>
       </div>
 
       {/* User statistics */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white shadow-sm p-4">
+          <p className="text-sm text-neutral-600">
             Total users
           </p>
 
@@ -119,22 +119,22 @@ export default function AdminUsers() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white shadow-sm p-4">
+          <p className="text-sm text-neutral-600">
             Administrators
           </p>
 
-          <p className="mt-2 text-2xl font-bold text-purple-400">
+          <p className="mt-2 text-2xl font-bold text-violet-700">
             {adminCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white shadow-sm p-4">
+          <p className="text-sm text-neutral-600">
             Trusted lenders
           </p>
 
-          <p className="mt-2 text-2xl font-bold text-blue-400">
+          <p className="mt-2 text-2xl font-bold text-[#806000]">
             {trustedCount}
           </p>
         </div>
@@ -148,7 +148,7 @@ export default function AdminUsers() {
           placeholder="Search users..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="min-w-48 flex-1 rounded-lg border border-gray-600 bg-transparent p-3"
+          className="min-w-0 flex-1 basis-56 rounded-lg border border-[#DCD8CC] bg-white p-3"
         />
 
         <select
@@ -157,7 +157,7 @@ export default function AdminUsers() {
           onChange={(e) =>
             setFilter(e.target.value as UserFilter)
           }
-          className="rounded-lg border border-gray-600 bg-transparent p-3"
+          className="rounded-lg border border-[#DCD8CC] bg-white p-3"
         >
           <option value="all">All users</option>
           <option value="admin">Administrators</option>
@@ -170,7 +170,7 @@ export default function AdminUsers() {
       {error && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400"
+          className="mb-4 rounded-lg border border-red-500/30 bg-red-50 p-3 text-sm text-red-700"
         >
           {error}
         </p>
@@ -179,7 +179,7 @@ export default function AdminUsers() {
       {success && (
         <p
           role="status"
-          className="mb-4 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-500"
+          className="mb-4 rounded-lg border border-green-500/30 bg-[#E9F7EF] p-3 text-sm text-green-700"
         >
           {success}
         </p>
@@ -187,12 +187,12 @@ export default function AdminUsers() {
 
       {/* Confirmation */}
       {confirmation && (
-        <div className="mb-5 rounded-xl border border-blue-500/30 bg-blue-500/10 p-5">
+        <div className="mb-5 rounded-xl border border-[#E8D794] bg-[#FFF3C4] p-5">
           <h4 className="font-semibold">
             Confirm status change
           </h4>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             {confirmation.trusted
               ? `Assign Trusted Lender status to ${confirmation.name}?`
               : `Revoke Trusted Lender status from ${confirmation.name}?`}
@@ -208,7 +208,7 @@ export default function AdminUsers() {
                   confirmation.trusted
                 )
               }
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+              className="rounded-full bg-[#FFC400] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
             >
               {processingId !== null
                 ? "Processing..."
@@ -219,7 +219,7 @@ export default function AdminUsers() {
               type="button"
               disabled={processingId !== null}
               onClick={() => setConfirmation(null)}
-              className="rounded-lg border border-gray-600 px-4 py-2 text-sm disabled:opacity-50"
+              className="rounded-lg border border-[#DCD8CC] px-4 py-2 text-sm disabled:opacity-50"
             >
               Cancel
             </button>
@@ -229,19 +229,19 @@ export default function AdminUsers() {
 
       {/* Users table */}
       {filteredUsers.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-700 p-8 text-center">
+        <div className="rounded-2xl bg-white border border-dashed border-[#E8E5DC] p-8 text-center">
           <p className="font-medium">
             No matching users
           </p>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             Try another search or filter.
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-700">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-gray-700 bg-gray-500/5">
+        <div className="overflow-x-auto rounded-2xl border border-[#E8E5DC] bg-white shadow-sm">
+          <table className="w-full min-w-max text-left text-sm">
+            <thead className="border-b border-[#E8E5DC] bg-[#F5F3ED]">
               <tr>
                 <th className="p-4">Name</th>
                 <th className="p-4">Role</th>
@@ -259,7 +259,7 @@ export default function AdminUsers() {
                 return (
                   <tr
                     key={user._id}
-                    className="border-b border-gray-800 last:border-b-0"
+                    className="border-b border-[#E8E5DC] last:border-b-0 hover:bg-[#FAF9F6]"
                   >
                     <td className="p-4">
                       <p className="font-medium">
@@ -267,7 +267,7 @@ export default function AdminUsers() {
                       </p>
 
                       {isCurrentUser && (
-                        <p className="mt-1 text-xs text-gray-400">
+                        <p className="mt-1 text-xs text-neutral-600">
                           Your account
                         </p>
                       )}
@@ -277,8 +277,8 @@ export default function AdminUsers() {
                       <span
                         className={`rounded-full px-3 py-1 text-xs capitalize ${
                           user.role === "admin"
-                            ? "bg-purple-500/10 text-purple-400"
-                            : "bg-gray-500/10 text-gray-400"
+                            ? "bg-violet-50 text-violet-700"
+                            : "bg-[#F3F1EB] text-neutral-600"
                         }`}
                       >
                         {user.role}
@@ -287,17 +287,17 @@ export default function AdminUsers() {
 
                     <td className="p-4">
                       {user.trustedLender ? (
-                        <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-400">
+                        <span className="rounded-full bg-[#FFF3C4] px-3 py-1 text-xs text-[#806000]">
                           Trusted Lender
                         </span>
                       ) : (
-                        <span className="text-gray-400">
+                        <span className="text-neutral-600">
                           Standard
                         </span>
                       )}
                     </td>
 
-                    <td className="whitespace-nowrap p-4 text-gray-400">
+                    <td className="whitespace-nowrap p-4 text-neutral-600">
                       {new Date(
                         user.createdAt
                       ).toLocaleDateString()}
@@ -305,7 +305,7 @@ export default function AdminUsers() {
 
                     <td className="p-4">
                       {isCurrentUser ? (
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-neutral-500">
                           Self-modification restricted
                         </span>
                       ) : (
@@ -324,8 +324,8 @@ export default function AdminUsers() {
                           }}
                           className={`whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-medium disabled:opacity-50 ${
                             user.trustedLender
-                              ? "border-red-500/40 text-red-400"
-                              : "border-blue-500/40 text-blue-400"
+                              ? "border-red-500/40 text-red-700"
+                              : "border-[#D6A300] text-[#806000]"
                           }`}
                         >
                           {user.trustedLender
@@ -342,7 +342,7 @@ export default function AdminUsers() {
         </div>
       )}
 
-      <p className="mt-4 text-xs text-gray-500">
+      <p className="mt-4 text-xs text-neutral-500">
         Showing {filteredUsers.length} of {users.length} users.
       </p>
     </section>
