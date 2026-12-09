@@ -42,7 +42,7 @@ const notificationStyles: Record<
   "loan.requested": {
     title: "New borrowing request",
     icon: "↗",
-    color: "bg-blue-100 text-blue-700",
+    color: "bg-[#FFF3C4] text-amber-900",
   },
 
   "loan.approved": {
@@ -74,10 +74,11 @@ const notificationStyles: Record<
 // Relative notification timestamp
 // ==================================================
 
-function formatTime(timestamp: number): string {
+function formatTime(timestamp: number, now: number | null): string {
+  if (now === null) return new Date(timestamp).toLocaleDateString();
   const seconds = Math.max(
     0,
-    Math.floor((Date.now() - timestamp) / 1000)
+    Math.floor((now - timestamp) / 1000)
   );
 
   if (seconds < 60) {
@@ -144,11 +145,12 @@ export default function NotificationBell({
     useRef<HTMLButtonElement>(null);
 
   // Refresh relative timestamps every minute.
-  const [, setClock] = useState(0);
+  const [clock, setClock] = useState<number | null>(null);
 
   useEffect(() => {
+    setClock(Date.now());
     const timer = window.setInterval(() => {
-      setClock((value) => value + 1);
+      setClock(Date.now());
     }, 60_000);
 
     return () => window.clearInterval(timer);
@@ -262,6 +264,7 @@ export default function NotificationBell({
 
         hasMore = result.hasMore;
       }
+      if (hasMore) setError("More unread notifications remain. Select Mark all as read again.");
     } catch {
       setError(
         "Unable to mark all notifications as read."
@@ -295,11 +298,11 @@ export default function NotificationBell({
         className="
           relative flex h-10 w-10
           items-center justify-center
-          rounded-full border border-gray-200
+          rounded-full border border-[#E8E5DC]
           bg-white text-gray-600
           transition hover:bg-gray-100
           focus-visible:outline-2
-          focus-visible:outline-blue-500
+          focus-visible:outline-[#D6A300]
         "
       >
         <svg
@@ -324,7 +327,7 @@ export default function NotificationBell({
               absolute -right-1 -top-1
               flex min-h-5 min-w-5
               items-center justify-center
-              rounded-full bg-red-500
+              rounded-full bg-[#171717]
               px-1 text-[10px]
               font-bold text-white
               ring-2 ring-white
@@ -343,11 +346,11 @@ export default function NotificationBell({
           id="lendloop-notification-panel"
           aria-label="Notifications"
           className="
-            absolute right-0 top-full z-50
-            mt-3 w-[360px]
-            max-w-[calc(100vw-32px)]
-            overflow-hidden rounded-2xl
-            border border-gray-200
+            fixed left-3 right-3 top-[76px] z-50 sm:absolute sm:left-auto sm:right-0 sm:top-full
+            mt-3 sm:w-[400px]
+            sm:max-w-[calc(100vw_-_24px)]
+            overflow-hidden rounded-[24px]
+            border border-[#E8E5DC]
             bg-white shadow-xl
           "
         >
@@ -356,7 +359,7 @@ export default function NotificationBell({
           <div
             className="
               flex items-center justify-between
-              border-b border-gray-100 p-4
+              border-b border-[#F0EDE5] p-4
             "
           >
             <div>
@@ -385,8 +388,8 @@ export default function NotificationBell({
                 onClick={handleMarkAllAsRead}
                 className="
                   text-xs font-medium
-                  text-blue-600
-                  hover:text-blue-800
+                  text-neutral-900
+                  hover:text-amber-800
                   disabled:opacity-50
                 "
               >
@@ -416,7 +419,7 @@ export default function NotificationBell({
 
           <div
             className="
-              max-h-[420px] overflow-y-auto
+              max-h-[min(420px,55dvh)] overflow-y-auto overscroll-contain
             "
           >
             {notifications === undefined ? (
@@ -434,7 +437,7 @@ export default function NotificationBell({
                   px-6 py-10 text-center
                 "
               >
-                <div className="text-3xl text-gray-400">
+                <div className="text-3xl text-neutral-500">
                   ♡
                 </div>
 
@@ -476,13 +479,13 @@ export default function NotificationBell({
                     }
                     className={`
                       flex w-full items-start gap-3
-                      border-b border-gray-100
+                      border-b border-[#F0EDE5]
                       px-4 py-4 text-left
-                      transition hover:bg-gray-50
+                      transition hover:bg-[#FAF9F6]
                       ${
                         notification.isRead
                           ? "bg-white"
-                          : "bg-blue-50/60"
+                          : "bg-[#FFF9E8]"
                       }
                     `}
                   >
@@ -525,12 +528,12 @@ export default function NotificationBell({
                       <p
                         className="
                           mt-2 text-[11px]
-                          text-gray-400
+                          text-neutral-500
                         "
                       >
                         {formatTime(
                           notification.sentAt ??
-                            notification.createdAt
+                            notification.createdAt, clock
                         )}
                       </p>
                     </div>
@@ -542,7 +545,7 @@ export default function NotificationBell({
                         aria-label="Unread"
                         className="
                           mt-2 h-2 w-2 shrink-0
-                          rounded-full bg-blue-500
+                          rounded-full bg-[#D6A300]
                         "
                       />
                     )}
@@ -556,8 +559,8 @@ export default function NotificationBell({
 
           <div
             className="
-              border-t border-gray-100
-              bg-gray-50 px-4 py-3
+              border-t border-[#F0EDE5]
+              bg-[#FAF9F6] px-4 py-3
               text-center text-[11px]
               text-gray-500
             "
