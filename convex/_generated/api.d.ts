@@ -15,6 +15,7 @@ import type * as automationWorker from "../automationWorker.js";
 import type * as crons from "../crons.js";
 import type * as hmac from "../hmac.js";
 import type * as http from "../http.js";
+import type * as images from "../images.js";
 import type * as loans from "../loans.js";
 import type * as notifications from "../notifications.js";
 import type * as tools from "../tools.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   hmac: typeof hmac;
   http: typeof http;
+  images: typeof images;
   loans: typeof loans;
   notifications: typeof notifications;
   tools: typeof tools;
