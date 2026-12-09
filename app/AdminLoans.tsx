@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import useUtcDate from "./hooks/useUtcDate";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
@@ -13,11 +14,11 @@ type LoanFilter =
   | "overdue";
 
 const STATUS_STYLES: Record<string, string> = {
-  pending: "bg-yellow-500/10 text-yellow-500",
-  approved: "bg-green-500/10 text-green-500",
-  declined: "bg-red-500/10 text-red-400",
-  returned: "bg-blue-500/10 text-blue-400",
-  overdue: "bg-orange-500/10 text-orange-400",
+  pending: "bg-[#FFF3C4] text-amber-800",
+  approved: "bg-[#E9F7EF] text-green-700",
+  declined: "bg-red-50 text-red-700",
+  returned: "bg-[#FFF3C4] text-[#806000]",
+  overdue: "bg-orange-50 text-orange-800",
 };
 
 export default function AdminLoans() {
@@ -27,13 +28,11 @@ export default function AdminLoans() {
   const [filter, setFilter] =
     useState<LoanFilter>("all");
 
-  const today = new Date()
-    .toISOString()
-    .slice(0, 10);
+  const today = useUtcDate();
 
   if (loans === undefined) {
     return (
-      <p className="mt-6 text-gray-400">
+      <p className="mt-6 text-neutral-600">
         Loading platform loans...
       </p>
     );
@@ -70,27 +69,27 @@ export default function AdminLoans() {
     {
       label: "Pending",
       value: pendingCount,
-      color: "text-yellow-500",
+      color: "text-amber-800",
     },
     {
       label: "Approved",
       value: approvedCount,
-      color: "text-green-500",
+      color: "text-green-700",
     },
     {
       label: "Declined",
       value: declinedCount,
-      color: "text-red-400",
+      color: "text-red-700",
     },
     {
       label: "Returned",
       value: returnedCount,
-      color: "text-blue-400",
+      color: "text-[#806000]",
     },
     {
       label: "Overdue",
       value: overdueCount,
-      color: "text-orange-400",
+      color: "text-orange-800",
     },
   ];
 
@@ -116,14 +115,14 @@ export default function AdminLoans() {
   });
 
   return (
-    <section className="mt-6">
+    <section className="mt-6 min-w-0">
       {/* Heading */}
       <div className="mb-6">
-        <h3 className="text-xl font-semibold">
+        <h3 className="text-2xl font-semibold tracking-tight">
           Platform loans
         </h3>
 
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-neutral-600">
           Monitor borrowing requests, active loans,
           returns and overdue tools across LendLoop.
         </p>
@@ -134,9 +133,9 @@ export default function AdminLoans() {
         {statistics.map((stat) => (
           <div
             key={stat.label}
-            className="rounded-xl border border-gray-700 p-4"
+            className="rounded-2xl border border-[#E8E5DC] bg-white shadow-sm p-4"
           >
-            <p className="text-sm text-gray-400">
+            <p className="text-sm text-neutral-600">
               {stat.label}
             </p>
 
@@ -151,12 +150,12 @@ export default function AdminLoans() {
 
       {/* Overdue warning */}
       {overdueCount > 0 && (
-        <div className="mb-6 rounded-xl border border-orange-500/30 bg-orange-500/10 p-4">
-          <h4 className="font-semibold text-orange-400">
+        <div className="mb-6 rounded-xl border border-orange-500/30 bg-orange-50 p-4">
+          <h4 className="font-semibold text-orange-800">
             Overdue loans require attention
           </h4>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             {overdueCount} approved loan(s) have passed
             their expected return date.
           </p>
@@ -164,7 +163,7 @@ export default function AdminLoans() {
           <button
             type="button"
             onClick={() => setFilter("overdue")}
-            className="mt-3 rounded-lg border border-orange-500/40 px-3 py-2 text-sm text-orange-400"
+            className="mt-3 rounded-lg border border-orange-500/40 px-3 py-2 text-sm text-orange-800"
           >
             View overdue loans
           </button>
@@ -179,7 +178,7 @@ export default function AdminLoans() {
           placeholder="Search tools, lenders or borrowers..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="min-w-48 flex-1 rounded-lg border border-gray-600 bg-transparent p-3"
+          className="min-w-0 flex-1 basis-56 rounded-lg border border-[#DCD8CC] bg-white p-3"
         />
 
         <select
@@ -188,7 +187,7 @@ export default function AdminLoans() {
           onChange={(e) =>
             setFilter(e.target.value as LoanFilter)
           }
-          className="rounded-lg border border-gray-600 bg-transparent p-3"
+          className="rounded-lg border border-[#DCD8CC] bg-white p-3"
         >
           <option value="all">All loans</option>
           <option value="pending">Pending</option>
@@ -201,19 +200,19 @@ export default function AdminLoans() {
 
       {/* Loans table */}
       {filteredLoans.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-700 p-8 text-center">
+        <div className="rounded-2xl bg-white border border-dashed border-[#E8E5DC] p-8 text-center">
           <p className="font-medium">
             No matching loans
           </p>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             Try another search or status filter.
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-700">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-gray-700 bg-gray-500/5">
+        <div className="overflow-x-auto rounded-2xl border border-[#E8E5DC] bg-white shadow-sm">
+          <table className="w-full min-w-max text-left text-sm">
+            <thead className="border-b border-[#E8E5DC] bg-[#F5F3ED]">
               <tr>
                 <th className="p-4">Tool</th>
                 <th className="p-4">Lender</th>
@@ -245,15 +244,16 @@ export default function AdminLoans() {
                 return (
                   <tr
                     key={loan._id}
-                    className="border-b border-gray-800 last:border-b-0"
+                    className="border-b border-[#E8E5DC] last:border-b-0 hover:bg-[#FAF9F6]"
                   >
                     {/* Tool */}
                     <td className="p-4">
                       <p className="font-medium">
                         {loan.toolName}
                       </p>
+                      {loan.isArchived && <span className="text-xs text-neutral-500">Archived listing</span>}
 
-                      <p className="mt-1 text-xs text-gray-400">
+                      <p className="mt-1 text-xs text-neutral-600">
                         {loan.category}
                       </p>
                     </td>
@@ -272,7 +272,7 @@ export default function AdminLoans() {
                     <td className="whitespace-nowrap p-4">
                       <p>{loan.startDate}</p>
 
-                      <p className="mt-1 text-xs text-gray-400">
+                      <p className="mt-1 text-xs text-neutral-600">
                         to {loan.endDate}
                       </p>
                     </td>
@@ -288,7 +288,7 @@ export default function AdminLoans() {
                       </span>
 
                       {overdue && (
-                        <p className="mt-2 text-xs text-orange-400">
+                        <p className="mt-2 text-xs text-orange-800">
                           {daysOverdue} day(s) overdue
                         </p>
                       )}
@@ -298,18 +298,18 @@ export default function AdminLoans() {
                     <td className="whitespace-nowrap p-4">
                       {loan.lastReminderAt !== undefined ? (
                         <div>
-                          <p className="text-xs text-blue-400">
+                          <p className="text-xs text-[#806000]">
                             Reminder sent
                           </p>
 
-                          <p className="mt-1 text-xs text-gray-400">
+                          <p className="mt-1 text-xs text-neutral-600">
                             {new Date(
                               loan.lastReminderAt
                             ).toLocaleString()}
                           </p>
                         </div>
                       ) : (
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-neutral-500">
                           Not sent
                         </span>
                       )}
@@ -323,11 +323,11 @@ export default function AdminLoans() {
       )}
 
       <div className="mt-4 flex flex-wrap justify-between gap-2">
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-neutral-500">
           Showing {filteredLoans.length} of {loans.length} loans.
         </p>
 
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-neutral-500">
           Loan dates use UTC.
         </p>
       </div>
