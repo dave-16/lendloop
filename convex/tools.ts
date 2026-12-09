@@ -5,6 +5,10 @@ import { requireUser } from "./auth";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { enqueueLoanEvent } from "./automation";
+import {
+  requireOwnedImage,
+  attachImageToTool,
+} from "./images";
 const ALLOWED_CATEGORIES = [
   "Power Tools",
   "Hand Tools",
@@ -31,6 +35,7 @@ function validateToolInput(args: {
   category: string;
   condition: string;
   description: string;
+  
 }) {
   const name = args.name.trim();
   const description = args.description.trim();
@@ -213,6 +218,7 @@ export const create = mutation({
     category: v.string(),
     condition: v.string(),
     description: v.string(),
+    imageStorageId: v.optional(v.id("_storage")),
   },
 
   handler: async (ctx, args) => {
@@ -220,12 +226,19 @@ export const create = mutation({
 
     const validated = validateToolInput(args);
 
-    return await ctx.db.insert("tools", {
+    const toolId = await ctx.db.insert("tools", {
       ownerId: user._id,
       ...validated,
+      imageStorageId: args.imageStorageId,
       isAvailable: true,
       isArchived: false,
     });
+
+    if (args.imageStorageId) {
+      await attachImageToTool(ctx, args.imageStorageId, toolId, user._id);
+    }
+
+    return toolId;
   },
 });
 
@@ -240,6 +253,8 @@ export const update = mutation({
     category: v.string(),
     condition: v.string(),
     description: v.string(),
+    imageStorageId: v.optional(v.id("_storage")),
+    removeImage: v.optional(v.boolean()),
   },
 
   handler: async (ctx, args) => {
@@ -261,7 +276,32 @@ export const update = mutation({
 
     const validated = validateToolInput(args);
 
-    await ctx.db.patch(args.toolId, validated);
+    if (args.removeImage && args.imageStorageId) {
+      throw new Error("Cannot replace and remove an image simultaneously");
+    }
+
+    const previousImageId = tool.imageStorageId;
+    let nextImageId = previousImageId;
+
+    if (args.removeImage) {
+      nextImageId = undefined;
+    } else if (args.imageStorageId) {
+      nextImageId = args.imageStorageId;
+      await attachImageToTool(ctx, nextImageId, tool._id, user._id);
+    }
+
+    await ctx.db.patch(tool._id, {
+      ...validated,
+      imageStorageId: nextImageId,
+    });
+
+    if (previousImageId && previousImageId !== nextImageId) {
+      const previousImage = await requireOwnedImage(ctx, previousImageId, user._id);
+      if (previousImage.toolId !== tool._id) {
+        throw new Error("Image attachment mismatch");
+      }
+      await ctx.db.patch(previousImage._id, { toolId: undefined });
+    }
 
     return args.toolId;
   },
@@ -313,19 +353,12 @@ export const remove = mutation({
       .collect();
 
     for (const loan of loans) {
-  if (loan.status === "pending") {
-    await ctx.db.patch(loan._id, {
-      status: "declined",
-    });
-
-    // Notify the borrower when a listing is archived.
-    await enqueueLoanEvent(
-      ctx,
-      loan._id,
-      "loan.declined"
-    );
-  }
-}
+      if (loan.status === "pending") {
+        await ctx.db.patch(loan._id, { status: "declined" });
+        // Notify the borrower when a listing is archived.
+        await enqueueLoanEvent(ctx, loan._id, "loan.declined");
+      }
+    }
 
     return {
       success: true,
@@ -393,6 +426,10 @@ export const listAll = query({
           category: tool.category,
           condition: tool.condition,
           description: tool.description,
+          imageStorageId: tool.imageStorageId,
+          imageUrl: tool.imageStorageId
+            ? await ctx.storage.getUrl(tool.imageStorageId)
+            : null,
 
           ...availability,
 
@@ -449,6 +486,10 @@ export const listMine = query({
           category: tool.category,
           condition: tool.condition,
           description: tool.description,
+          imageStorageId: tool.imageStorageId,
+          imageUrl: tool.imageStorageId
+            ? await ctx.storage.getUrl(tool.imageStorageId)
+            : null,
 
           ...availability,
 
