@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -11,15 +11,15 @@ type LoanStatus =
   | "declined"
   | "returned";
 
-type StatusFilter = "all" | LoanStatus;
+type StatusFilter = "all" | "overdue" | LoanStatus;
 
 type LoanAction = "approve" | "decline" | "return";
 
 const STATUS_STYLES: Record<LoanStatus, string> = {
-  pending: "bg-yellow-500/10 text-yellow-500",
-  approved: "bg-green-500/10 text-green-500",
-  declined: "bg-red-500/10 text-red-500",
-  returned: "bg-blue-500/10 text-blue-400",
+  pending: "bg-[#FFF3C4] text-amber-800",
+  approved: "bg-green-50 text-green-800",
+  declined: "bg-red-50 text-red-700",
+  returned: "bg-blue-50 text-blue-800",
 };
 
 function formatDate(value: string) {
@@ -55,12 +55,14 @@ export default function IncomingRequests() {
   const [success, setSuccess] = useState("");
 
   const today = useUtcDate();
+  const busyRef = useRef(false);
 
   async function handleAction(
     loanId: Id<"loans">,
     action: LoanAction
   ) {
-    if (processingId !== null) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
 
     setProcessingId(loanId);
     setError("");
@@ -92,6 +94,7 @@ export default function IncomingRequests() {
           : "Unable to complete this operation. Please try again."
       );
     } finally {
+      busyRef.current = false;
       setProcessingId(null);
     }
   }
@@ -107,7 +110,7 @@ export default function IncomingRequests() {
 
   if (loans === undefined) {
     return (
-      <p className="mt-8 text-gray-400">
+      <p className="mt-8 text-neutral-600">
         Loading incoming requests...
       </p>
     );
@@ -116,7 +119,7 @@ export default function IncomingRequests() {
   const filteredLoans = loans.filter(
     (loan) =>
       statusFilter === "all" ||
-      loan.status === statusFilter
+      (statusFilter === "overdue" ? loan.status === "approved" && loan.endDate < today : loan.status === statusFilter)
   );
 
   const pendingCount = loans.filter(
@@ -134,13 +137,14 @@ export default function IncomingRequests() {
   ).length;
 
   return (
-    <section className="mt-8">
-      <div className="mb-6">
-        <h2 className="text-2xl font-semibold">
-          Incoming requests
+    <section className="mx-auto max-w-[1280px] py-3">
+      <div className="mb-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-neutral-500">Your workspace / Lending</p>
+        <h2 className="mt-3 text-4xl font-semibold tracking-[-0.05em] sm:text-5xl">
+          Manage your lending.
         </h2>
 
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-3 text-sm leading-7 text-neutral-600 sm:text-base">
           Manage requests from neighbors who want to
           borrow your tools.
         </p>
@@ -148,8 +152,8 @@ export default function IncomingRequests() {
 
       {/* Statistics */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white p-5 shadow-sm">
+          <p className="text-sm text-neutral-600">
             Total requests
           </p>
           <p className="mt-2 text-2xl font-bold">
@@ -157,29 +161,29 @@ export default function IncomingRequests() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white p-5 shadow-sm">
+          <p className="text-sm text-neutral-600">
             Pending
           </p>
-          <p className="mt-2 text-2xl font-bold text-yellow-500">
+          <p className="mt-2 text-2xl font-bold text-amber-700">
             {pendingCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white p-5 shadow-sm">
+          <p className="text-sm text-neutral-600">
             Approved
           </p>
-          <p className="mt-2 text-2xl font-bold text-green-500">
+          <p className="mt-2 text-2xl font-bold text-green-700">
             {approvedCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-gray-700 p-4">
-          <p className="text-sm text-gray-400">
+        <div className="rounded-2xl border border-[#E8E5DC] bg-white p-5 shadow-sm">
+          <p className="text-sm text-neutral-600">
             Overdue
           </p>
-          <p className="mt-2 text-2xl font-bold text-red-500">
+          <p className="mt-2 text-2xl font-bold text-red-700">
             {overdueCount}
           </p>
         </div>
@@ -189,7 +193,7 @@ export default function IncomingRequests() {
       {error && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400"
+          className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
         >
           {error}
         </p>
@@ -198,7 +202,7 @@ export default function IncomingRequests() {
       {success && (
         <p
           role="status"
-          className="mb-4 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-500"
+          className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700"
         >
           {success}
         </p>
@@ -206,47 +210,39 @@ export default function IncomingRequests() {
 
       {/* Status filter */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-gray-400">
+        <p className="text-sm text-neutral-600">
           {filteredLoans.length}{" "}
           {filteredLoans.length === 1
             ? "request"
             : "requests"}
         </p>
 
-        <select
-          aria-label="Filter incoming requests"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(
-              e.target.value as StatusFilter
-            );
-            setConfirmation(null);
-          }}
-          className="rounded-lg border border-gray-600 bg-transparent p-2 text-sm"
-        >
-          <option value="all">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="declined">Declined</option>
-          <option value="returned">Returned</option>
-        </select>
+        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
+          {(["all", "pending", "approved", "overdue", "declined", "returned"] as const).map((status) => (
+            <button key={status} type="button" aria-pressed={statusFilter === status}
+              onClick={() => { setStatusFilter(status); setConfirmation(null); }}
+              className={`rounded-full px-4 py-2 text-sm font-medium capitalize transition ${statusFilter === status ? "bg-[#171717] text-white" : "bg-[#F0EDE5] text-neutral-700 hover:bg-[#FFF3C4]"}`}>
+              {status === "all" ? "All requests" : status}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Request cards */}
       {filteredLoans.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-700 p-8 text-center">
+        <div className="rounded-[24px] border border-dashed border-[#D8D3C6] bg-white p-12 text-center">
           <h3 className="font-medium">
             No incoming requests found
           </h3>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             {loans.length === 0
               ? "Borrowing requests for your tools will appear here."
               : "Try selecting another status."}
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
           {filteredLoans.map((loan) => {
             const isOverdue =
               loan.status === "approved" &&
@@ -263,28 +259,31 @@ export default function IncomingRequests() {
             return (
               <article
                 key={loan._id}
-                className="rounded-xl border border-gray-700 p-5"
+                className="flex min-w-0 flex-col rounded-[24px] border border-[#E8E5DC] bg-white p-5 shadow-sm sm:p-6"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="break-words text-lg font-semibold">
-                    {loan.toolName}
-                  </h3>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFF3C4]" aria-hidden="true">
+                      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z" /></svg>
+                    </div>
+                    <h3 className="min-w-0 break-words text-lg font-semibold tracking-tight">{loan.toolName}</h3>
+                  </div>
 
                   <span
                     className={`shrink-0 rounded-full px-3 py-1 text-xs capitalize ${
-                      STATUS_STYLES[loan.status]
+                      isOverdue ? "bg-red-50 text-red-800" : STATUS_STYLES[loan.status]
                     }`}
                   >
-                    {loan.status}
+                    {isOverdue ? "Overdue" : loan.status}
                   </span>
                 </div>
 
-                <p className="mt-2 text-sm text-gray-400">
+                <p className="mt-2 text-sm text-neutral-600">
                   {loan.category}
                 </p>
 
                 <div className="mt-4">
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-neutral-500">
                     Requested by
                   </p>
 
@@ -294,9 +293,9 @@ export default function IncomingRequests() {
                 </div>
 
                 {/* Borrowing dates */}
-                <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-gray-700 p-3">
+                <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-[#E8E5DC] bg-[#FAF9F6] p-4">
                   <div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-neutral-500">
                       Start date
                     </p>
                     <p className="mt-1 text-sm">
@@ -305,7 +304,7 @@ export default function IncomingRequests() {
                   </div>
 
                   <div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-neutral-500">
                       Return date
                     </p>
                     <p className="mt-1 text-sm">
@@ -314,8 +313,12 @@ export default function IncomingRequests() {
                   </div>
                 </div>
 
+                <p className="mt-3 text-xs text-neutral-600">
+                  Borrowing duration: {Math.round((Date.parse(loan.endDate) - Date.parse(loan.startDate)) / 86400000) + 1} day(s)
+                </p>
+
                 {isOverdue && (
-                  <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
+                  <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     This tool is overdue and has not
                     been marked as returned.
                   </div>
@@ -323,23 +326,23 @@ export default function IncomingRequests() {
 
                 {/* Reminder activity */}
                 {loan.lastReminderAt !== undefined && (
-                  <div className="mt-3 rounded-lg bg-gray-500/10 p-3">
-                    <p className="text-xs text-gray-400">
+                  <div className="mt-3 rounded-xl bg-[#F3F1EB] p-4">
+                    <p className="text-xs text-neutral-600">
                       Last automated reminder
                     </p>
 
                     <p className="mt-1 text-sm">
                       {new Date(
                         loan.lastReminderAt
-                      ).toLocaleString()}
+                      ).toLocaleString("en-GB", { timeZone: "UTC" })}
                     </p>
                   </div>
                 )}
 
                 {/* Loan actions */}
-                <div className="mt-4 border-t border-gray-800 pt-4">
+                <div className="mt-5 border-t border-[#E8E5DC] pt-4">
                   {confirmation?.loanId === loan._id ? (
-                    <div className="space-y-3">
+                    <div className="space-y-3 rounded-xl bg-[#FAF9F6] p-4">
                       <p className="text-sm">
                         {confirmation.action === "approve"
                           ? "Approve this borrowing request?"
@@ -358,10 +361,10 @@ export default function IncomingRequests() {
                               confirmation.action
                             )
                           }
-                          className={`rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50 ${
+                          className={`rounded-full px-4 py-3 text-sm font-semibold disabled:opacity-50 ${
                             confirmation.action === "decline"
-                              ? "bg-red-600"
-                              : "bg-green-700"
+                              ? "bg-red-700 text-white"
+                              : "bg-[#FFC400] text-[#171717]"
                           }`}
                         >
                           {processingId === loan._id
@@ -375,7 +378,7 @@ export default function IncomingRequests() {
                           onClick={() =>
                             setConfirmation(null)
                           }
-                          className="rounded-lg border border-gray-600 px-4 py-2 text-sm"
+                          className="rounded-full border border-[#E8E5DC] px-4 py-3 text-sm font-medium hover:bg-[#F3F1EB]"
                         >
                           Cancel
                         </button>
@@ -384,7 +387,7 @@ export default function IncomingRequests() {
                   ) : loan.status === "pending" ? (
                     <div>
                       {!canApprove && (
-                        <p className="mb-3 text-sm text-orange-400">
+                        <p className="mb-3 text-sm text-amber-800">
                           The requested start date has passed.
                         </p>
                       )}
@@ -402,7 +405,7 @@ export default function IncomingRequests() {
                               "approve"
                             )
                           }
-                          className="flex-1 rounded-lg bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                          className="flex-1 rounded-full bg-[#FFC400] px-4 py-3 text-sm font-semibold text-[#171717] hover:bg-[#EAB308] disabled:opacity-50"
                         >
                           Approve
                         </button>
@@ -416,7 +419,7 @@ export default function IncomingRequests() {
                               "decline"
                             )
                           }
-                          className="flex-1 rounded-lg border border-red-500/40 px-4 py-2 text-sm text-red-400 disabled:opacity-50"
+                          className="flex-1 rounded-full border border-red-200 px-4 py-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >
                           Decline
                         </button>
@@ -436,19 +439,19 @@ export default function IncomingRequests() {
                             "return"
                           )
                         }
-                        className="w-full rounded-lg bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-50"
+                        className="w-full rounded-full bg-[#FFC400] px-4 py-3 text-sm font-semibold text-black hover:bg-[#EAB308] disabled:opacity-50"
                       >
                         Mark as returned
                       </button>
 
                       {!canReturn && (
-                        <p className="mt-2 text-xs text-gray-400">
+                        <p className="mt-2 text-xs text-neutral-600">
                           Available after the loan start date.
                         </p>
                       )}
                     </div>
                   ) : (
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-neutral-600">
                       {loan.status === "returned"
                         ? "Loan completed successfully."
                         : "This request has been declined."}
@@ -456,11 +459,11 @@ export default function IncomingRequests() {
                   )}
                 </div>
 
-                <p className="mt-4 text-xs text-gray-500">
+                <p className="mt-4 text-xs text-neutral-500">
                   Requested on{" "}
                   {new Date(
                     loan.createdAt
-                  ).toLocaleDateString()}
+                  ).toLocaleDateString("en-GB", { timeZone: "UTC" })}
                 </p>
               </article>
             );
