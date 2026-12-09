@@ -17,23 +17,23 @@ type ToolFilter =
 const STATUS_STYLES = {
   available: {
     label: "Available",
-    style: "bg-green-500/10 text-green-500",
+    style: "bg-[#E9F7EF] text-green-700",
   },
   on_loan: {
     label: "On Loan",
-    style: "bg-yellow-500/10 text-yellow-500",
+    style: "bg-[#FFF3C4] text-amber-800",
   },
   overdue: {
     label: "Overdue",
-    style: "bg-red-500/10 text-red-400",
+    style: "bg-red-50 text-red-700",
   },
   unavailable: {
     label: "Unavailable",
-    style: "bg-gray-500/10 text-gray-400",
+    style: "bg-[#F3F1EB] text-neutral-600",
   },
   archived: {
     label: "Archived",
-    style: "bg-orange-500/10 text-orange-400",
+    style: "bg-orange-50 text-orange-800",
   },
 };
 
@@ -84,7 +84,7 @@ export default function AdminTools() {
 
   if (tools === undefined) {
     return (
-      <p className="mt-6 text-gray-400">
+      <p className="mt-6 text-neutral-600">
         Loading tool listings...
       </p>
     );
@@ -116,7 +116,7 @@ export default function AdminTools() {
         (tool) =>
           tool.availabilityStatus === "available"
       ).length,
-      style: "text-green-500",
+      style: "text-green-700",
       filter: "available",
     },
     {
@@ -125,7 +125,7 @@ export default function AdminTools() {
         (tool) =>
           tool.availabilityStatus === "on_loan"
       ).length,
-      style: "text-yellow-500",
+      style: "text-amber-800",
       filter: "on_loan",
     },
     {
@@ -134,7 +134,7 @@ export default function AdminTools() {
         (tool) =>
           tool.availabilityStatus === "overdue"
       ).length,
-      style: "text-red-400",
+      style: "text-red-700",
       filter: "overdue",
     },
     {
@@ -142,7 +142,7 @@ export default function AdminTools() {
       value: tools.filter(
         (tool) => tool.isArchived
       ).length,
-      style: "text-orange-400",
+      style: "text-orange-800",
       filter: "archived",
     },
   ];
@@ -164,14 +164,14 @@ export default function AdminTools() {
   });
 
   return (
-    <section className="mt-6">
+    <section className="mt-6 min-w-0">
       {/* Heading */}
       <div className="mb-6">
-        <h3 className="text-xl font-semibold">
+        <h3 className="text-2xl font-semibold tracking-tight">
           Tool moderation
         </h3>
 
-        <p className="mt-1 text-sm text-gray-400">
+        <p className="mt-1 text-sm text-neutral-600">
           Monitor tool availability, manage listings
           and preserve historical loan records.
         </p>
@@ -185,13 +185,13 @@ export default function AdminTools() {
             type="button"
             aria-pressed={filter === stat.filter}
             onClick={() => setFilter(stat.filter)}
-            className={`rounded-xl border p-4 text-left transition-colors ${
+            className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition-colors ${
               filter === stat.filter
-                ? "border-blue-500/60 bg-blue-500/5"
-                : "border-gray-700 hover:border-gray-500"
+                ? "border-[#D6A300] bg-[#FFF7DC]"
+                : "border-[#E8E5DC] hover:border-[#D6A300]"
             }`}
           >
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-neutral-600">
               {stat.label}
             </p>
 
@@ -212,7 +212,7 @@ export default function AdminTools() {
           placeholder="Search tools, categories or owners..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="min-w-48 flex-1 rounded-lg border border-gray-600 bg-transparent p-3"
+          className="min-w-0 flex-1 basis-56 rounded-lg border border-[#DCD8CC] bg-white p-3"
         />
 
         <select
@@ -221,7 +221,7 @@ export default function AdminTools() {
           onChange={(e) =>
             setFilter(e.target.value as ToolFilter)
           }
-          className="rounded-lg border border-gray-600 bg-transparent p-3"
+          className="rounded-lg border border-[#DCD8CC] bg-white p-3"
         >
           <option value="all">All listings</option>
           <option value="active">Active listings</option>
@@ -238,7 +238,7 @@ export default function AdminTools() {
             setSearch("");
             setFilter("all");
           }}
-          className="rounded-lg border border-gray-600 px-4 py-2 text-sm"
+          className="rounded-lg border border-[#DCD8CC] px-4 py-2 text-sm"
         >
           Clear filters
         </button>
@@ -248,7 +248,7 @@ export default function AdminTools() {
       {error && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400"
+          className="mb-4 rounded-lg border border-red-500/30 bg-red-50 p-3 text-sm text-red-700"
         >
           {error}
         </p>
@@ -257,7 +257,7 @@ export default function AdminTools() {
       {success && (
         <p
           role="status"
-          className="mb-4 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-500"
+          className="mb-4 rounded-lg border border-green-500/30 bg-[#E9F7EF] p-3 text-sm text-green-700"
         >
           {success}
         </p>
@@ -265,8 +265,8 @@ export default function AdminTools() {
 
       {/* Archive confirmation */}
       {confirmation && (
-        <div className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-5">
-          <h4 className="font-semibold text-red-400">
+        <div className="mb-5 rounded-xl border border-red-500/30 bg-red-50 p-5">
+          <h4 className="font-semibold text-red-700">
             Confirm listing removal
           </h4>
 
@@ -275,7 +275,7 @@ export default function AdminTools() {
             <strong>{confirmation.name}</strong>?
           </p>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             This listing will disappear from public
             and authenticated browsing. Pending requests
             will be declined automatically. Existing
@@ -301,7 +301,7 @@ export default function AdminTools() {
               type="button"
               disabled={processingId !== null}
               onClick={() => setConfirmation(null)}
-              className="rounded-lg border border-gray-600 px-4 py-2 text-sm disabled:opacity-50"
+              className="rounded-lg border border-[#DCD8CC] px-4 py-2 text-sm disabled:opacity-50"
             >
               Cancel
             </button>
@@ -311,19 +311,19 @@ export default function AdminTools() {
 
       {/* Tool records */}
       {filteredTools.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-700 p-8 text-center">
+        <div className="rounded-2xl bg-white border border-dashed border-[#E8E5DC] p-8 text-center">
           <p className="font-medium">
             No matching listings
           </p>
 
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-neutral-600">
             Try another search or filter.
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-700">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-gray-700 bg-gray-500/5">
+        <div className="overflow-x-auto rounded-2xl border border-[#E8E5DC] bg-white shadow-sm">
+          <table className="w-full min-w-max text-left text-sm">
+            <thead className="border-b border-[#E8E5DC] bg-[#F5F3ED]">
               <tr>
                 <th className="p-4">Tool</th>
                 <th className="p-4">Owner</th>
@@ -345,7 +345,7 @@ export default function AdminTools() {
                 return (
                   <tr
                     key={tool._id}
-                    className="border-b border-gray-800 last:border-b-0"
+                    className="border-b border-[#E8E5DC] last:border-b-0 hover:bg-[#FAF9F6]"
                   >
                     {/* Tool information */}
                     <td className="p-4">
@@ -353,7 +353,7 @@ export default function AdminTools() {
                         {tool.name}
                       </p>
 
-                      <p className="mt-1 text-xs text-gray-400">
+                      <p className="mt-1 text-xs text-neutral-600">
                         {tool.category}
                       </p>
                     </td>
@@ -363,7 +363,7 @@ export default function AdminTools() {
                       <p>{tool.ownerName}</p>
 
                       {tool.trustedLender && (
-                        <span className="mt-1 inline-block rounded-md bg-blue-500/10 px-2 py-1 text-xs text-blue-400">
+                        <span className="mt-1 inline-block rounded-md bg-[#FFF3C4] px-2 py-1 text-xs text-[#806000]">
                           Trusted Lender
                         </span>
                       )}
@@ -385,7 +385,7 @@ export default function AdminTools() {
                       {tool.availabilityStatus ===
                         "on_loan" &&
                         tool.expectedReturnDate && (
-                          <p className="mt-2 whitespace-nowrap text-xs text-gray-400">
+                          <p className="mt-2 whitespace-nowrap text-xs text-neutral-600">
                             Due: {tool.expectedReturnDate}
                           </p>
                         )}
@@ -393,7 +393,7 @@ export default function AdminTools() {
                       {tool.availabilityStatus ===
                         "overdue" &&
                         tool.expectedReturnDate && (
-                          <p className="mt-2 whitespace-nowrap text-xs text-red-400">
+                          <p className="mt-2 whitespace-nowrap text-xs text-red-700">
                             Was due:{" "}
                             {tool.expectedReturnDate}
                           </p>
@@ -401,7 +401,7 @@ export default function AdminTools() {
 
                       {tool.isArchived &&
                         tool.archivedAt !== undefined && (
-                          <p className="mt-2 text-xs text-gray-500">
+                          <p className="mt-2 text-xs text-neutral-500">
                             Archived{" "}
                             {new Date(
                               tool.archivedAt
@@ -415,17 +415,17 @@ export default function AdminTools() {
                       {tool.nextReservationStart &&
                       tool.nextReservationEnd ? (
                         <div>
-                          <p className="whitespace-nowrap text-xs text-blue-400">
+                          <p className="whitespace-nowrap text-xs text-[#806000]">
                             {tool.nextReservationStart}
                           </p>
 
-                          <p className="mt-1 whitespace-nowrap text-xs text-gray-400">
+                          <p className="mt-1 whitespace-nowrap text-xs text-neutral-600">
                             to {tool.nextReservationEnd}
                           </p>
 
                           {tool.upcomingReservationCount >
                             1 && (
-                            <p className="mt-1 text-xs text-gray-500">
+                            <p className="mt-1 text-xs text-neutral-500">
                               +{" "}
                               {
                                 tool.upcomingReservationCount -
@@ -436,14 +436,14 @@ export default function AdminTools() {
                           )}
                         </div>
                       ) : (
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-neutral-500">
                           None scheduled
                         </span>
                       )}
                     </td>
 
                     {/* Listing date */}
-                    <td className="whitespace-nowrap p-4 text-gray-400">
+                    <td className="whitespace-nowrap p-4 text-neutral-600">
                       {new Date(
                         tool.createdAt
                       ).toLocaleDateString()}
@@ -452,7 +452,7 @@ export default function AdminTools() {
                     {/* Moderation action */}
                     <td className="p-4">
                       {tool.isArchived ? (
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-neutral-500">
                           Record preserved
                         </span>
                       ) : (
@@ -468,7 +468,7 @@ export default function AdminTools() {
                               name: tool.name,
                             });
                           }}
-                          className="whitespace-nowrap rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                          className="whitespace-nowrap rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                         >
                           Archive listing
                         </button>
@@ -483,11 +483,11 @@ export default function AdminTools() {
       )}
 
       <div className="mt-4 flex flex-wrap justify-between gap-2">
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-neutral-500">
           Showing {filteredTools.length} of {tools.length} records.
         </p>
 
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-neutral-500">
           Availability dates use UTC.
         </p>
       </div>
