@@ -1,430 +1,78 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import EditToolForm from "./EditToolForm";
+import { CategoryArt, ToolPicture } from "./EquipmentImages";
 import useUtcDate from "./hooks/useUtcDate";
 
-const AVAILABILITY_STYLES = {
-  available: {
-    label: "Available",
-    style: "bg-green-500/10 text-green-500",
-  },
-  on_loan: {
-    label: "On Loan",
-    style: "bg-yellow-500/10 text-yellow-500",
-  },
-  overdue: {
-    label: "Overdue",
-    style: "bg-red-500/10 text-red-400",
-  },
-  unavailable: {
-    label: "Unavailable",
-    style: "bg-gray-500/10 text-gray-400",
-  },
-  archived: {
-    label: "Archived",
-    style: "bg-orange-500/10 text-orange-400",
-  },
+const STATUS = {
+  available: { label: "Available today", style: "bg-[#E9F7EF] text-[#166534]" },
+  on_loan: { label: "On loan", style: "bg-[#FFF1CE] text-[#92400E]" },
+  overdue: { label: "Overdue", style: "bg-red-50 text-red-700" },
+  unavailable: { label: "Unavailable", style: "bg-neutral-100 text-neutral-600" },
+  archived: { label: "Archived", style: "bg-neutral-100 text-neutral-600" },
 };
 
-export default function MyListings() {
+type Confirmation = { toolId: Id<"tools">; name: string };
+function ArchiveDialog({ item, busy, error, onClose, onConfirm }: { item: Confirmation; busy: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  useEffect(() => { const d = ref.current; if (!d) return; d.showModal(); const old = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { d.close(); document.body.style.overflow = old; }; }, []);
+  return <dialog ref={ref} aria-labelledby={title} onCancel={e => { e.preventDefault(); if (!busy) onClose(); }} onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }} className="fixed inset-0 m-auto w-[calc(100%_-_32px)] max-w-md rounded-[24px] border-0 bg-white p-0 text-[#171717] shadow-xl backdrop:bg-black/50">
+    <div className="p-6 sm:p-8"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-xl font-bold text-red-700">!</div><h2 id={title} className="text-2xl font-semibold tracking-tight">Archive this listing?</h2><p className="mt-3 break-words text-sm leading-6 text-neutral-600"><strong>{item.name}</strong> will no longer appear in the marketplace. Pending requests will be declined automatically. Approved loans and historical records will be preserved.</p>{error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="mt-6 flex gap-3"><button type="button" autoFocus disabled={busy} onClick={onClose} className="flex-1 rounded-full border border-[#E8E5DC] py-3 text-sm font-semibold disabled:opacity-50">Cancel</button><button type="button" disabled={busy} onClick={onConfirm} className="flex-1 rounded-full bg-red-700 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Archiving..." : "Confirm archive"}</button></div></div>
+  </dialog>;
+}
+
+export default function MyListings({ onCreate }: { onCreate?: () => void } = {}) {
   const refreshDate = useUtcDate();
-
-const tools = useQuery(api.tools.listMine, {
-  refreshDate,
-});
+  const tools = useQuery(api.tools.listMine, { refreshDate });
   const removeTool = useMutation(api.tools.remove);
-
-  const [editingId, setEditingId] =
-    useState<Id<"tools"> | null>(null);
-
-  const [processingId, setProcessingId] =
-    useState<Id<"tools"> | null>(null);
-
-  const [confirmation, setConfirmation] = useState<{
-    toolId: Id<"tools">;
-    name: string;
-  } | null>(null);
-
+  const [editingId, setEditingId] = useState<Id<"tools"> | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [processing, setProcessing] = useState(false);
+  const busy = useRef(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
 
   async function handleArchive(toolId: Id<"tools">) {
-    if (processingId !== null) return;
-
-    setProcessingId(toolId);
-    setError("");
-    setSuccess("");
-
-    try {
-      await removeTool({ toolId });
-
-      setConfirmation(null);
-      setEditingId(null);
-
-      setSuccess(
-        "Tool archived successfully. Your loan history has been preserved."
-      );
-    } catch (err) {
-      console.error("Tool archive failed", err);
-
-      setError(
-        "Unable to archive this tool. Please try again."
-      );
-    } finally {
-      setProcessingId(null);
-    }
-  }
-
-  if (tools === undefined) {
-    return (
-      <p className="mt-6 text-gray-400">
-        Loading your listings...
-      </p>
-    );
+    if (busy.current) return;
+    busy.current = true; setProcessing(true); setError(""); setSuccess("");
+    try { await removeTool({ toolId }); setConfirmation(null); setEditingId(null); setSuccess("Tool archived successfully. Your loan history has been preserved."); }
+    catch (err) { console.error("Tool archive failed", err); setError("Unable to archive this tool. Please try again."); }
+    finally { busy.current = false; setProcessing(false); }
   }
 
   const statistics = [
-    {
-      label: "My listings",
-      value: tools.length,
-      style: "text-current",
-    },
-    {
-      label: "Available",
-      value: tools.filter(
-        (tool) => tool.isAvailable
-      ).length,
-      style: "text-green-500",
-    },
-    {
-      label: "On loan",
-      value: tools.filter(
-        (tool) =>
-          tool.availabilityStatus === "on_loan"
-      ).length,
-      style: "text-yellow-500",
-    },
-    {
-      label: "Overdue",
-      value: tools.filter(
-        (tool) =>
-          tool.availabilityStatus === "overdue"
-      ).length,
-      style: "text-red-400",
-    },
+    { label: "Active listings", value: tools?.length, color: "text-[#171717]" },
+    { label: "Available today", value: tools?.filter(t => t.isAvailable).length, color: "text-green-700" },
+    { label: "On loan", value: tools?.filter(t => t.availabilityStatus === "on_loan").length, color: "text-amber-700" },
+    { label: "Overdue", value: tools?.filter(t => t.availabilityStatus === "overdue").length, color: "text-red-700" },
   ];
-
-  return (
-    <section className="mt-6">
-      {/* Heading */}
-      <div className="mb-6">
-        <h2 className="text-xl font-semibold">
-          My listings
-        </h2>
-
-        <p className="mt-1 text-sm text-gray-400">
-          Manage your tools, monitor availability
-          and track upcoming reservations.
-        </p>
-      </div>
-
-      {/* Statistics */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {statistics.map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-xl border border-gray-700 p-4"
-          >
-            <p className="text-sm text-gray-400">
-              {stat.label}
-            </p>
-
-            <p
-              className={`mt-2 text-2xl font-bold ${stat.style}`}
-            >
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Feedback */}
-      {error && (
-        <p
-          role="alert"
-          className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400"
-        >
-          {error}
-        </p>
-      )}
-
-      {success && (
-        <p
-          role="status"
-          className="mb-4 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-500"
-        >
-          {success}
-        </p>
-      )}
-
-      {/* Archive confirmation */}
-      {confirmation && (
-        <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-5">
-          <h3 className="font-semibold text-red-400">
-            Confirm listing archive
-          </h3>
-
-          <p className="mt-2 text-sm">
-            Are you sure you want to archive{" "}
-            <strong>{confirmation.name}</strong>?
-          </p>
-
-          <p className="mt-2 text-sm text-gray-400">
-            This tool will no longer appear in community
-            listings. Pending borrowing requests will
-            be declined automatically. Approved loans
-            and historical records will be preserved.
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={processingId !== null}
-              onClick={() =>
-                handleArchive(confirmation.toolId)
-              }
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-            >
-              {processingId !== null
-                ? "Archiving..."
-                : "Confirm archive"}
-            </button>
-
-            <button
-              type="button"
-              disabled={processingId !== null}
-              onClick={() => setConfirmation(null)}
-              className="rounded-lg border border-gray-600 px-4 py-2 text-sm disabled:opacity-50"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Listings */}
-      {tools.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-700 p-10 text-center">
-          <h3 className="font-semibold">
-            You have no active listings
-          </h3>
-
-          <p className="mt-2 text-sm text-gray-400">
-            Use the List a Tool tab to share your
-            first tool with the community.
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {tools.map((tool) => {
-            const availability =
-              AVAILABILITY_STYLES[
-                tool.availabilityStatus
-              ];
-
-            return (
-              <article
-                key={tool._id}
-                className="flex flex-col rounded-xl border border-gray-700 p-5"
-              >
-                {/* Tool title */}
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="text-lg font-semibold">
-                    {tool.name}
-                  </h3>
-
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${availability.style}`}
-                  >
-                    {availability.label}
-                  </span>
-                </div>
-
-                {/* Tool metadata */}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <span className="rounded-md bg-gray-500/10 px-2 py-1 text-xs text-gray-400">
-                    {tool.category}
-                  </span>
-
-                  <span className="rounded-md bg-gray-500/10 px-2 py-1 text-xs text-gray-400">
-                    {tool.condition}
-                  </span>
-                </div>
-
-                <p className="mt-4 whitespace-pre-wrap break-words text-sm text-gray-400">
-                  {tool.description}
-                </p>
-
-                {/* Availability details */}
-                <div className="mt-4 space-y-2 rounded-lg border border-gray-700 p-3 text-xs">
-                  {tool.availabilityStatus ===
-                    "available" && (
-                    <p className="text-green-500">
-                      Available to borrow today.
-                    </p>
-                  )}
-
-                  {tool.availabilityStatus ===
-                    "on_loan" && (
-                    <>
-                      <p className="font-medium text-yellow-500">
-                        This tool is currently on loan.
-                      </p>
-
-                      {tool.expectedReturnDate && (
-                        <p className="text-gray-400">
-                          Expected return:{" "}
-                          {tool.expectedReturnDate}
-                        </p>
-                      )}
-
-                      <p className="text-gray-400">
-                        Manage the loan under Incoming
-                        Requests.
-                      </p>
-                    </>
-                  )}
-
-                  {tool.availabilityStatus ===
-                    "overdue" && (
-                    <>
-                      <p className="font-medium text-red-400">
-                        This tool has an overdue loan.
-                      </p>
-
-                      {tool.expectedReturnDate && (
-                        <p className="text-gray-400">
-                          Return was due:{" "}
-                          {tool.expectedReturnDate}
-                        </p>
-                      )}
-
-                      <p className="text-gray-400">
-                        New borrowing requests are
-                        blocked until the tool is returned.
-                      </p>
-                    </>
-                  )}
-
-                  {tool.availabilityStatus ===
-                    "unavailable" && (
-                    <p className="text-gray-400">
-                      This tool is currently unavailable.
-                    </p>
-                  )}
-
-                  {/* Upcoming reservations */}
-                  {tool.nextReservationStart &&
-                    tool.nextReservationEnd && (
-                      <div className="border-t border-gray-700 pt-2">
-                        <p className="font-medium text-blue-400">
-                          Upcoming reservation
-                        </p>
-
-                        <p className="mt-1 text-gray-400">
-                          {tool.nextReservationStart}
-                          {" — "}
-                          {tool.nextReservationEnd}
-                        </p>
-
-                        {tool.upcomingReservationCount >
-                          1 && (
-                          <p className="mt-1 text-gray-500">
-                            {
-                              tool.upcomingReservationCount -
-                              1
-                            }{" "}
-                            additional reservation(s)
-                          </p>
-                        )}
-                      </div>
-                    )}
-                </div>
-
-                <p className="mt-4 text-xs text-gray-500">
-                  Listed on{" "}
-                  {new Date(
-                    tool.createdAt
-                  ).toLocaleDateString()}
-                </p>
-
-                {/* Management actions */}
-                <div className="mt-auto pt-5">
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={processingId !== null}
-                      onClick={() => {
-                        setError("");
-                        setSuccess("");
-                        setConfirmation(null);
-
-                        setEditingId(
-                          editingId === tool._id
-                            ? null
-                            : tool._id
-                        );
-                      }}
-                      className="flex-1 rounded-lg border border-blue-500/40 px-4 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/10 disabled:opacity-50"
-                    >
-                      {editingId === tool._id
-                        ? "Cancel edit"
-                        : "Edit"}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={processingId !== null}
-                      onClick={() => {
-                        setError("");
-                        setSuccess("");
-                        setEditingId(null);
-
-                        setConfirmation({
-                          toolId: tool._id,
-                          name: tool.name,
-                        });
-                      }}
-                      className="flex-1 rounded-lg border border-red-500/40 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
-                    >
-                      Archive
-                    </button>
-                  </div>
-
-                  {/* Edit form */}
-                  {editingId === tool._id && (
-                    <div className="mt-4 border-t border-gray-700 pt-4">
-                      <EditToolForm
-                        tool={tool}
-                        onClose={() => setEditingId(null)}
-                      />
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      <p className="mt-4 text-xs text-gray-500">
-        Showing {tools.length} active listing(s).
-        Availability dates use UTC.
-      </p>
-    </section>
-  );
+  const term = search.trim().toLowerCase();
+  const visible = tools?.filter(t => (filter === "all" || t.availabilityStatus === filter) && `${t.name} ${t.category} ${t.description}`.toLowerCase().includes(term));
+  const editing = tools?.find(t => t._id === editingId);
+  return <section className="space-y-7">
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-widest text-neutral-500">Your workspace / My listings</p><h1 className="mt-3 text-4xl font-semibold tracking-[-0.05em] sm:text-5xl">Your toolbox.</h1><p className="mt-3 text-sm leading-6 text-neutral-600">Manage your equipment, monitor availability and keep your community sharing.</p></div>{onCreate && <button type="button" onClick={onCreate} className="rounded-full bg-[#FFC400] px-6 py-3 text-sm font-semibold">+ List a tool</button>}</header>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{statistics.map(stat => <div key={stat.label} className="rounded-2xl border border-[#E8E5DC] bg-white p-4 sm:p-5"><p className="text-xs font-medium text-neutral-600">{stat.label}</p><p className={`mt-2 text-3xl font-semibold ${stat.color}`}>{stat.value ?? "—"}</p></div>)}</div>
+    {success && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-800">{success}</p>}
+    <div className="flex flex-wrap items-center gap-3"><input type="search" aria-label="Search your listings" placeholder="Search your tools..." value={search} onChange={e => setSearch(e.target.value)} className="min-w-0 flex-1 rounded-full border border-[#E8E5DC] bg-white px-5 py-3 text-sm outline-none focus:border-[#D6A300]"/><select aria-label="Filter by availability" value={filter} onChange={e => setFilter(e.target.value)} className="rounded-full border border-[#E8E5DC] bg-white px-4 py-3 text-sm"><option value="all">All listings</option>{Object.entries(STATUS).filter(([key]) => key !== "archived").map(([key, status]) => <option key={key} value={key}>{status.label}</option>)}</select></div>
+    {tools === undefined ? <div role="status" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[0,1,2].map(i => <div key={i} className="h-72 animate-pulse rounded-[24px] bg-[#F0EEE7]"/>)}<span className="sr-only">Loading your listings</span></div> : !visible?.length ? <div className="rounded-[24px] border border-dashed border-[#D8D3C5] bg-white p-10 text-center"><CategoryArt category="Other" className="mx-auto mb-4 h-24 w-24"/><h2 className="text-xl font-semibold">{tools.length ? "No matching tools" : "Your toolbox is empty"}</h2><p className="mt-2 text-sm text-neutral-600">{tools.length ? "Try a different search or filter." : "Use List a tool to share your first piece of equipment."}</p>{tools.length > 0 ? <button type="button" onClick={() => {setSearch(""); setFilter("all");}} className="mt-5 rounded-full bg-[#FFC400] px-5 py-3 text-sm font-semibold">Clear filters</button> : onCreate && <button type="button" onClick={onCreate} className="mt-5 rounded-full bg-[#FFC400] px-5 py-3 text-sm font-semibold">List a tool</button>}</div> : <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{visible.map(tool => {
+      const status = STATUS[tool.availabilityStatus];
+      return <article key={tool._id} className="flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-[#E8E5DC] bg-white shadow-sm"><div className="relative m-3 aspect-[16/10] overflow-hidden rounded-[18px] bg-[#F3F1EB]"><ToolPicture key={tool.imageUrl ?? "fallback"} imageUrl={tool.imageUrl} name={tool.name} category={tool.category}/><span className={`absolute left-3 top-3 rounded-full px-3 py-1.5 text-xs font-semibold ${status.style}`}>{status.label}</span></div><div className="flex flex-1 flex-col p-5 pt-2"><p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">{tool.category}</p><h2 className="mt-2 break-words text-xl font-semibold tracking-tight">{tool.name}</h2><p className="mt-2 text-xs text-neutral-600">{tool.condition} condition</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-neutral-600">{tool.description}</p><div className="mt-4 space-y-2 rounded-xl bg-[#FAF9F6] p-4 text-xs leading-5 text-neutral-600">
+      {tool.availabilityStatus === "available" && <p className="font-medium text-green-800">Available to borrow today.</p>}
+      {tool.availabilityStatus === "on_loan" && <><p className="font-semibold text-amber-800">Currently on loan</p>{tool.expectedReturnDate && <p>Expected return: {tool.expectedReturnDate}</p>}<p>Manage this loan in Incoming Requests.</p></>}
+      {tool.availabilityStatus === "overdue" && <><p className="font-semibold text-red-700">Overdue loan</p>{tool.expectedReturnDate && <p>Return was due: {tool.expectedReturnDate}</p>}<p>New requests are blocked until the tool is returned.</p></>}
+      {tool.availabilityStatus === "unavailable" && <p>Currently unavailable.</p>}
+      {tool.nextReservationStart && tool.nextReservationEnd && <div className="border-t border-[#E8E5DC] pt-2"><p className="font-semibold text-neutral-800">Upcoming reservation</p><p>{tool.nextReservationStart} — {tool.nextReservationEnd}</p>{tool.upcomingReservationCount > 1 && <p>{tool.upcomingReservationCount - 1} additional reservation(s)</p>}</div>}
+      </div><p className="mt-4 text-xs text-neutral-500">Listed on {new Date(tool.createdAt).toISOString().slice(0,10)}</p><div className="mt-auto flex gap-2 pt-5"><button type="button" disabled={processing} onClick={() => {setSuccess(""); setError(""); setEditingId(tool._id);}} className="flex-1 rounded-full bg-[#FFC400] px-4 py-3 text-sm font-semibold hover:bg-[#EAB308] disabled:opacity-50">Edit listing</button><button type="button" disabled={processing} onClick={() => {setSuccess(""); setError(""); setConfirmation({toolId:tool._id,name:tool.name});}} className="rounded-full border border-[#E8E5DC] px-4 py-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">Archive</button></div></div></article>;
+    })}</div>}
+    {tools && <p className="text-xs text-neutral-500">Showing {visible?.length ?? 0} of {tools.length} active listings. Availability dates use UTC.</p>}
+    {editing && <EditToolForm key={editing._id} tool={editing} onClose={() => setEditingId(null)}/>}
+    {confirmation && <ArchiveDialog item={confirmation} busy={processing} error={error} onClose={() => {setConfirmation(null);setError("");}} onConfirm={() => void handleArchive(confirmation.toolId)}/>}
+  </section>;
 }
