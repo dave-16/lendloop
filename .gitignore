@@ -40,3 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .convex/
+!.env.example
+!.env.n8n.example
