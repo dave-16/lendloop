@@ -1,0 +1,161 @@
+{
+  "id": "DLJdsPG8pKN0FJxM",
+  "name": "LendLoop - Loan Event Notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-loan-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -800,
+        16
+      ],
+      "id": "6c84b2d1-eecb-46be-9814-9fd66300df1b",
+      "name": "Webhook",
+      "webhookId": "ecc9ee5d-2d74-4229-ac0a-5aa1350af6f4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\n\nconst item = $input.first();\nconst headers = item.json.headers ?? {};\n\nconst timestamp = headers[\"x-lendloop-timestamp\"];\nconst signature = headers[\"x-lendloop-signature\"];\n\nconst secret = $env.CONVEX_TO_N8N_SECRET;\n\nconst MAX_AGE_MS = 5 * 60 * 1000;\n\n// ==================================================\n// 1. Validate configuration\n// ==================================================\n\nif (!secret || secret.length < 32) {\n  throw new Error(\n    \"Convex integration secret is not configured\"\n  );\n}\n\n// ==================================================\n// 2. Validate authentication headers\n// ==================================================\n\nif (\n  typeof timestamp !== \"string\" ||\n  !/^\\d{13}$/.test(timestamp)\n) {\n  throw new Error(\"Invalid HMAC timestamp\");\n}\n\nif (\n  typeof signature !== \"string\" ||\n  !/^[a-f0-9]{64}$/.test(signature)\n) {\n  throw new Error(\"Invalid HMAC signature format\");\n}\n\n// ==================================================\n// 3. Reject expired requests\n// ==================================================\n\nif (\n  Math.abs(Date.now() - Number(timestamp)) >\n  MAX_AGE_MS\n) {\n  throw new Error(\"Expired HMAC timestamp\");\n}\n\n// ==================================================\n// 4. Retrieve the exact original request body\n// ==================================================\n\nlet rawBody;\n\nif (item.binary?.data) {\n  const buffer =\n    await this.helpers.getBinaryDataBuffer(\n      0,\n      \"data\"\n    );\n\n  rawBody = buffer.toString(\"utf8\");\n} else if (typeof item.json.body === \"string\") {\n  rawBody = item.json.body;\n} else if (\n  item.json.body?.type === \"Buffer\" &&\n  Array.isArray(item.json.body.data)\n) {\n  rawBody = Buffer.from(\n    item.json.body.data\n  ).toString(\"utf8\");\n} else {\n  throw new Error(\n    \"Raw request body unavailable\"\n  );\n}\n\nif (Buffer.byteLength(rawBody, \"utf8\") > 16384) {\n  throw new Error(\"Request body too large\");\n}\n\n// ==================================================\n// 5. Verify the HMAC signature\n// ==================================================\n\nconst method = \"POST\";\nconst path = \"/webhook/lendloop-loan-events\";\n\nconst signingMessage = [\n  timestamp,\n  method,\n  path,\n  rawBody,\n].join(\"\\n\");\n\nconst expectedSignature = crypto\n  .createHmac(\"sha256\", secret)\n  .update(signingMessage, \"utf8\")\n  .digest();\n\nconst receivedSignature = Buffer.from(\n  signature,\n  \"hex\"\n);\n\nif (\n  !crypto.timingSafeEqual(\n    expectedSignature,\n    receivedSignature\n  )\n) {\n  throw new Error(\"HMAC verification failed\");\n}\n\n// ==================================================\n// 6. Parse authenticated event\n// ==================================================\n\nconst event = JSON.parse(rawBody);\n\nconst allowedEvents = [\n  \"loan.requested\",\n  \"loan.approved\",\n  \"loan.declined\",\n  \"loan.returned\",\n];\n\nif (\n  event.version !== 1 ||\n  typeof event.eventId !== \"string\" ||\n  typeof event.loanId !== \"string\" ||\n  typeof event.recipientId !== \"string\" ||\n  !allowedEvents.includes(event.eventType)\n) {\n  throw new Error(\"Invalid loan event payload\");\n}\n\nif (\n  event.eventId !==\n  `${event.loanId}:${event.eventType}`\n) {\n  throw new Error(\"Invalid event identifier\");\n}\n\n// ==================================================\n// 7. Forward verified event\n// ==================================================\n\nreturn [\n  {\n    json: {\n      verified: true,\n      eventId: event.eventId,\n      eventType: event.eventType,\n      loanId: event.loanId,\n      recipientId: event.recipientId,\n      tool: event.tool,\n      loan: event.loan,\n      occurredAt: event.occurredAt,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -624,
+        192
+      ],
+      "id": "2bdc0cf0-e0ed-4590-8b86-25a7114fe2ed",
+      "name": "Verify HMAC"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\n\nconst event = $input.first().json;\n\nconst secret = $env.N8N_TO_CONVEX_SECRET;\nconst convexUrl = $env.CONVEX_HTTP_URL;\n\n// ==================================================\n// 1. Validate configuration\n// ==================================================\n\nif (!secret || secret.length < 32) {\n  throw new Error(\n    \"Convex writeback secret is not configured\"\n  );\n}\n\nif (!convexUrl) {\n  throw new Error(\n    \"CONVEX_HTTP_URL is not configured\"\n  );\n}\n\n// ==================================================\n// 2. Ensure the incoming event was verified\n// ==================================================\n\nif (\n  event.verified !== true ||\n  typeof event.eventId !== \"string\"\n) {\n  throw new Error(\"Unverified automation event\");\n}\n\n// ==================================================\n// 3. Prepare the notification writeback\n// ==================================================\n\nconst method = \"POST\";\nconst path = \"/automation/notifications\";\n\nconst url =\n  convexUrl.replace(/\\/+$/, \"\") + path;\n\nconst body = JSON.stringify({\n  eventId: event.eventId,\n});\n\n// ==================================================\n// 4. Generate HMAC signature\n// ==================================================\n\nconst timestamp = Date.now().toString();\n\nconst signingMessage = [\n  timestamp,\n  method,\n  path,\n  body,\n].join(\"\\n\");\n\nconst signature = crypto\n  .createHmac(\"sha256\", secret)\n  .update(signingMessage, \"utf8\")\n  .digest(\"hex\");\n\n// ==================================================\n// 5. Return signed HTTP request configuration\n// ==================================================\n\nreturn [\n  {\n    json: {\n      eventId: event.eventId,\n\n      eventType: event.eventType,\n\n      method,\n      url,\n      body,\n\n      headers: {\n        \"Content-Type\": \"application/json\",\n\n        \"x-lendloop-timestamp\": timestamp,\n\n        \"x-lendloop-signature\": signature,\n\n        \"Idempotency-Key\":\n          `notification:${event.eventId}`,\n      },\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -352,
+        16
+      ],
+      "id": "64f4886d-ee3b-4dfc-abd8-a06eb4801f4c",
+      "name": "Sign Convex Writeback"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -128,
+        16
+      ],
+      "id": "2c66f82e-6084-49b8-af0b-9d3c076ce550",
+      "name": "Record Notification"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({\n  success: $json.success === true,\n  eventId: $json.eventId,\n  duplicate: $json.duplicate,\n  notificationId: $json.notificationId\n}) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        96,
+        16
+      ],
+      "id": "aeab4b50-7fa0-4ab0-88d5-64c172156cce",
+      "name": "Acknowledge Delivery"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC": {
+      "main": [
+        [
+          {
+            "node": "Sign Convex Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Convex Writeback": {
+      "main": [
+        [
+          {
+            "node": "Record Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Notification": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "fseuNFcLzwUsZFm3",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "timezone": "UTC"
+  },
+  "active": false,
+  "pinData": {}
+}
