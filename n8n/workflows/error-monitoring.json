@@ -1,0 +1,52 @@
+{
+  "id": "fseuNFcLzwUsZFm3",
+  "name": "LendLoop - Error Monitoring",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "35f28c52-043a-473d-b402-cde42b96791d",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\n\nconst execution = data.execution ?? {};\nconst workflow = data.workflow ?? {};\nconst trigger = data.trigger ?? {};\n\nconst record = {\n  application: \"LendLoop\",\n  level: \"error\",\n  event: \"automation.workflow_failed\",\n\n  workflowId: workflow.id ?? null,\n  workflowName: workflow.name ?? \"Unknown workflow\",\n\n  executionId: execution.id ?? null,\n  executionMode: execution.mode ?? trigger.mode ?? null,\n  failedNode: execution.lastNodeExecuted ?? null,\n\n  retryOf: execution.retryOf ?? null,\n\n  message: \"Automation execution failed. Review the n8n execution history.\",\n\n  timestamp: new Date().toISOString(),\n\n  requiresReview: true,\n};\n\nconsole.error(\n  \"[LendLoop Automation Error]\",\n  JSON.stringify(record)\n);\n\nreturn [\n  {\n    json: record,\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "876ffc53-a451-4223-8e73-cd0dc0c3c354",
+      "name": "Format Error"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "timezone": "UTC"
+  },
+  "active": false,
+  "pinData": {}
+}
