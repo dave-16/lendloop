@@ -2,6 +2,16 @@
 
 A community equipment lending marketplace built for the Fluence International full-stack engineering assignment. Members can share equipment, request borrowing dates, approve or decline requests and record returns. No payment processing is required.
 
+## Application Preview
+
+### Landing page
+
+![LendLoop Landing Page](docs/screenshots/land1.png)
+
+### Equipment marketplace
+
+![LendLoop Marketplace](docs/screenshots/land2.png)
+
 ## Features
 
 - Public catalog exposing available tool names and categories only.
@@ -109,7 +119,9 @@ Open http://localhost:3000. Sign in with two different test accounts. Each new u
 | --- | --- | --- |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | Clerk frontend key |
 | `CLERK_SECRET_KEY` | `.env.local` | Clerk server key |
+| `CONVEX_DEPLOYMENT` | `.env.local`, CLI-managed | Convex deployment identifier |
 | `NEXT_PUBLIC_CONVEX_URL` | `.env.local`, CLI-managed | Convex client deployment URL |
+| `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local`, CLI-managed | Convex HTTP actions base URL |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex environment | Trusted JWT issuer |
 | `CONVEX_TO_N8N_SECRET` | Convex and `.env.n8n` | Signs Convex outgoing webhook |
 | `N8N_TO_CONVEX_SECRET` | Convex and `.env.n8n` | Signs n8n HTTP requests |
@@ -150,7 +162,7 @@ Manual acceptance checks (use two test accounts plus an administrator):
 - Send an invalid webhook locally: `curl -i -X POST http://127.0.0.1:5678/webhook/lendloop-loan-events -H "Content-Type: application/json" -H "x-lendloop-timestamp: 0" -H "x-lendloop-signature: invalid" -d "{}"`. Expect rejection (currently HTTP 500 from the throwing verification node) and an error-monitoring execution.
 - Check mobile/desktop layouts, dialogs and notification navigation. Return or archive test fixtures as appropriate.
 
-Development verification reported during implementation: TypeScript compilation, signed HTTP endpoint rejection checks, event delivery, daily reminders, error workflow execution and outage recovery. The latter recovery was manually confirmed, not independently audited. Fresh-instance import and production build should be verified before claiming release readiness. No automated test suite is claimed here.
+Development verification: TypeScript compilation (`npx tsc --noEmit`) and the production build (`npm run build`) passed successfully, including after the final category navigation update. Signed HTTP endpoint rejection checks, event delivery, daily reminders, error workflow execution and outage recovery were tested during development. Outage recovery was manually confirmed. Fresh-instance installation and workflow import, production runtime smoke testing and the full manual acceptance checklist remain to be independently verified. No automated test suite is claimed here.
 
 ## Production considerations
 
@@ -161,6 +173,7 @@ Use production Clerk keys, managed Convex and TLS-protected n8n with restricted 
 - `app/`: pages, dashboard, components and styles.
 - `convex/`: schema, authorization, business logic, storage, HTTP actions and retry worker.
 - `public/images/`: generated illustrative equipment imagery.
+- `docs/screenshots/`: application previews displayed in this README.
 - `n8n/workflows/`: sanitized importable automation definitions.
 - `docker-compose.yml`: local automation service and persistent volume.
 - `.env.example`, `.env.n8n.example`: safe configuration templates.
