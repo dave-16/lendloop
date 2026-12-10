@@ -70,13 +70,20 @@ export default function BrowseTools() {
       {/* Visual categories */}
       <div>
         <h3 className="mb-4 text-lg font-semibold tracking-tight">Explore categories</h3>
-        <div className="flex gap-3 overflow-x-auto pb-3 sm:gap-4">
+        <div role="group" aria-label="Filter by category" className="grid w-full min-w-0 grid-flow-col auto-cols-[104px] gap-3 overflow-x-auto px-1 pb-4 pt-2 sm:auto-cols-[120px] xl:grid-flow-row xl:grid-cols-9 xl:gap-3">
           {["", ...CATEGORIES].map((item) => (
-            <button key={item || "all"} type="button" aria-pressed={category === item} onClick={() => chooseCategory(item)} className="group flex w-[90px] shrink-0 flex-col items-center gap-2 text-center sm:w-[106px]">
-              <span className={`flex h-[76px] w-[76px] items-center justify-center rounded-[25px] border transition sm:h-[88px] sm:w-[88px] ${category === item ? "border-[#D6A300] bg-[#FFF0B5] ring-2 ring-[#FFC400]/30" : "border-[#E8E5DC] bg-[#F3F1EB] group-hover:bg-[#FFF3C4]"}`}>
-                <CategoryPhoto key={item} category={item} className="h-full w-full rounded-[24px]" />
+            <button
+              key={item || "all"}
+              type="button"
+              aria-pressed={category === item}
+              onClick={() => chooseCategory(item)}
+              className={`group flex min-w-0 flex-col items-center gap-2 rounded-2xl border p-2 text-center shadow-sm transition duration-200 motion-safe:hover:-translate-y-1 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A87900] ${category === item ? "border-[#D6A300] bg-[#FFF8DD] shadow-md" : "border-[#E8E5DC] bg-white hover:border-[#D6A300]/50"}`}
+            >
+              <span className={`mx-auto block aspect-square w-full max-w-[100px] overflow-hidden rounded-xl border ${category === item ? "border-[#EAB308] bg-[#FFF0B5]" : "border-[#F0E4BF] bg-[#FFF3D1]"}`}>
+                <CategoryPhoto key={item} category={item} className="h-full w-full" />
               </span>
-              <span className={`text-xs font-medium ${category === item ? "text-neutral-900" : "text-neutral-600"}`}>{item || "All tools"}</span>
+              <span className="flex min-h-8 items-center justify-center text-xs font-semibold leading-tight text-neutral-800">{item || "All tools"}</span>
+              <span aria-hidden="true" className={`h-[3px] w-8 rounded-full ${category === item ? "bg-[#D6A300]" : "bg-transparent"}`} />
             </button>
           ))}
         </div>
@@ -137,7 +144,7 @@ export default function BrowseTools() {
                             {expanded ? "Close request" : tool.availabilityStatus === "on_loan" ? "Request future dates" : "Request to borrow"}<span aria-hidden="true">{expanded ? "×" : "↗"}</span>
                           </button>
                           {expanded && <div className="mt-4 border-t border-[#E8E5DC] pt-4">
-                           
+
                             <BorrowToolForm
                                 toolId={tool._id}
                                 toolName={tool.name}
@@ -151,7 +158,7 @@ export default function BrowseTools() {
                                 nextReservationEnd={tool.nextReservationEnd}
                                 onClose={() => setSelectedToolId(null)}
                               />
-                           
+
                               </div>}
                         </>
                       ) : <button type="button" disabled className="w-full cursor-not-allowed rounded-full bg-neutral-100 px-3 py-3 text-xs font-medium text-neutral-500">Temporarily unavailable</button>}
