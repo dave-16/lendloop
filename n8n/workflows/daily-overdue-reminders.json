@@ -1,0 +1,176 @@
+{
+  "id": "R01emUFHzLIvCiW8",
+  "name": "LendLoop - Daily Overdue Reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -288,
+        -80
+      ],
+      "id": "4c24a59a-7721-4b49-bd22-87647b950ce5",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\n\nconst secret = $env.N8N_TO_CONVEX_SECRET;\nconst convexUrl = $env.CONVEX_HTTP_URL;\n\n// Validate environment configuration.\nif (!secret || secret.length < 32) {\n  throw new Error(\n    \"Convex integration secret is not configured\"\n  );\n}\n\nif (!convexUrl) {\n  throw new Error(\n    \"CONVEX_HTTP_URL is not configured\"\n  );\n}\n\n// Prepare the HTTP request.\nconst method = \"GET\";\nconst path = \"/automation/overdue\";\nconst body = \"\";\n\n// Generate a fresh timestamp.\nconst timestamp = Date.now().toString();\n\n// Construct the HMAC signing message.\nconst signingMessage = [\n  timestamp,\n  method,\n  path,\n  body,\n].join(\"\\n\");\n\n// Generate the HMAC signature.\nconst signature = crypto\n  .createHmac(\"sha256\", secret)\n  .update(signingMessage, \"utf8\")\n  .digest(\"hex\");\n\n// Forward the signed request configuration.\nreturn [\n  {\n    json: {\n      method,\n\n      url:\n        convexUrl.replace(/\\/+$/, \"\") + path,\n\n      headers: {\n        \"x-lendloop-timestamp\": timestamp,\n        \"x-lendloop-signature\": signature,\n      },\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        -80
+      ],
+      "id": "dacf0f65-e65c-4d1e-9359-7a5aeb0c20cf",
+      "name": "Sign Overdue Request"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        160,
+        -80
+      ],
+      "id": "72cb6029-38df-490a-97eb-133aa33fc5d9",
+      "name": "Get Overdue Loans"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\n\nconst response = $input.first().json;\n\nconst secret = $env.N8N_TO_CONVEX_SECRET;\nconst convexUrl = $env.CONVEX_HTTP_URL;\n\n// ==================================================\n// 1. Validate configuration\n// ==================================================\n\nif (!secret || secret.length < 32) {\n  throw new Error(\n    \"Convex integration secret is not configured\"\n  );\n}\n\nif (!convexUrl) {\n  throw new Error(\n    \"CONVEX_HTTP_URL is not configured\"\n  );\n}\n\n// ==================================================\n// 2. Validate Convex response\n// ==================================================\n\nif (\n  response.success !== true ||\n  !Array.isArray(response.loans)\n) {\n  throw new Error(\n    \"Invalid overdue loans response\"\n  );\n}\n\nconst loans = response.loans;\n\n// No overdue loans: stop processing normally.\nif (loans.length === 0) {\n  return [];\n}\n\n// ==================================================\n// 3. Prepare individual signed reminder requests\n// ==================================================\n\nconst method = \"POST\";\nconst path = \"/automation/reminders\";\n\nconst url =\n  convexUrl.replace(/\\/+$/, \"\") + path;\n\nreturn loans.map((loan) => {\n  if (\n    typeof loan.loanId !== \"string\" ||\n    typeof loan.reminderDate !== \"string\" ||\n    !/^\\d{4}-\\d{2}-\\d{2}$/.test(\n      loan.reminderDate\n    )\n  ) {\n    throw new Error(\n      \"Invalid overdue loan record\"\n    );\n  }\n\n  const idempotencyKey =\n    `overdue:${loan.loanId}:${loan.reminderDate}`;\n\n  const body = JSON.stringify({\n    loanId: loan.loanId,\n    reminderDate: loan.reminderDate,\n  });\n\n  const timestamp = Date.now().toString();\n\n  const signingMessage = [\n    timestamp,\n    method,\n    path,\n    body,\n  ].join(\"\\n\");\n\n  const signature = crypto\n    .createHmac(\"sha256\", secret)\n    .update(signingMessage, \"utf8\")\n    .digest(\"hex\");\n\n  return {\n    json: {\n      loanId: loan.loanId,\n\n      borrowerId: loan.borrowerId,\n\n      toolName: loan.toolName,\n\n      daysOverdue: loan.daysOverdue,\n\n      reminderDate: loan.reminderDate,\n\n      idempotencyKey,\n\n      method,\n      url,\n      body,\n\n      headers: {\n        \"Content-Type\": \"application/json\",\n\n        \"x-lendloop-timestamp\": timestamp,\n\n        \"x-lendloop-signature\": signature,\n\n        \"Idempotency-Key\": idempotencyKey,\n      },\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        -80
+      ],
+      "id": "1b4f8de1-9f0a-4318-9976-9a8f2533bc67",
+      "name": "Prepare Reminders"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        608,
+        -80
+      ],
+      "id": "fd3073e1-d553-44f9-b29d-da03b6c86310",
+      "name": "Record Reminder",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "maxTries": 3
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sign Overdue Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Overdue Request": {
+      "main": [
+        [
+          {
+            "node": "Get Overdue Loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Overdue Loans": {
+      "main": [
+        [
+          {
+            "node": "Prepare Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Reminders": {
+      "main": [
+        [
+          {
+            "node": "Record Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "fseuNFcLzwUsZFm3",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "timezone": "UTC"
+  },
+  "active": false,
+  "pinData": {}
+}
